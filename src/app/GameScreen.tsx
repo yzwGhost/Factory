@@ -5,7 +5,7 @@ import { StatusBar } from '../components/StatusBar';
 import { Toolbar } from '../components/Toolbar';
 import { Inspector, SelectionBar } from '../components/Inspector';
 import { RecipePicker } from '../components/RecipePicker';
-import { ItemPicker } from '../components/ItemPicker';
+import { NodeContextMenu } from '../components/NodeContextMenu';
 import { StatsPanel } from '../components/StatsPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ConflictDialog } from '../components/ConflictDialog';
@@ -36,10 +36,10 @@ export function GameScreen({ shortcutsDisabled = false }: { shortcutsDisabled?: 
           <Inspector />
           <SelectionBar />
           <RecipePicker />
-          <ItemPicker />
           <StatsPanel />
         </div>
         <StatusBar />
+        <NodeContextMenu />
         <ConfirmDialog />
         <ConflictDialog />
         <ToastStack />

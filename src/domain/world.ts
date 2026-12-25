@@ -7,30 +7,13 @@ import {
   type WorldDefinition,
 } from './types';
 import { ORE_DEFINITIONS, RARITY_LABELS, RARITY_ORDER } from './registry';
+import { createSeededRng } from './rng';
+import {
+  RESOURCE_BELT_LAYOUT,
+  generateCategoryZonePositions,
+} from './beltLayout';
 
-/** Deterministic string hash -> 32-bit unsigned integer. */
-function hashSeedToInt(input: string): number {
-  let h = 1779033703 ^ input.length;
-  for (let i = 0; i < input.length; i++) {
-    h = Math.imul(h ^ input.charCodeAt(i), 3432918353);
-    h = (h << 13) | (h >>> 19);
-  }
-  h = Math.imul(h ^ (h >>> 16), 2246822507);
-  h = Math.imul(h ^ (h >>> 13), 3266489909);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-/** Small deterministic PRNG (mulberry32) seeded from an arbitrary string. */
-export function createSeededRng(seed: string): () => number {
-  let state = hashSeedToInt(seed);
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { createSeededRng } from './rng';
 
 function shuffled<T>(items: readonly T[], rng: () => number): T[] {
   const result = [...items];
@@ -50,23 +33,32 @@ function depositsForZone(ore: OreDef, zoneIndex: number): number {
 }
 
 /**
- * Assigns all 12 ore types into ordered rarity groups:
- * common 10, rare 6, uncommon 6, epic 1 = 23 slots.
- * Within each group, ore groups are shuffled deterministically and each ore's
- * A/B zones occupy adjacent slots. Deposits stay inside the aggregate zone.
+ * Assigns all 12 ore types into rarity groups (common 10, rare 6, uncommon 6, epic 1).
+ * Each ore category owns one region of the enlarged 3x4 resource belt; its A/B
+ * aggregate zone nodes sit at irregular positions inside that category region.
  */
 export function generateResourceZones(seed: string): ResourceZoneNode[] {
   const zones: ResourceZoneNode[] = [];
   let slotIndex = 0;
+  let regionIndex = 0;
+  const maxRegions = RESOURCE_BELT_LAYOUT.columns * RESOURCE_BELT_LAYOUT.rows;
 
   for (const rarity of RARITY_ORDER) {
     const ores = ORE_DEFINITIONS.filter((ore) => ore.rarity === rarity);
-    // Use an independent sub-stream per rarity group so a later registry tweak
-    // cannot unexpectedly reshuffle unrelated rarity tiers.
+    // Independent sub-stream per rarity group keeps tier ordering stable.
     const rng = createSeededRng(String(seed) + ':slot-order:' + rarity);
     const orderedOres = rarity === 'epic' ? [...ores] : shuffled(ores, rng);
 
     for (const ore of orderedOres) {
+      if (regionIndex >= maxRegions) {
+        throw new Error('Resource categories exceed grouped belt capacity');
+      }
+      const positions = generateCategoryZonePositions(
+        seed,
+        ore.id,
+        ore.zonesPerResource,
+        regionIndex,
+      );
       for (let zoneIndex = 0; zoneIndex < ore.zonesPerResource; zoneIndex++) {
         const depositCount = depositsForZone(ore, zoneIndex);
         zones.push({
@@ -75,13 +67,14 @@ export function generateResourceZones(seed: string): ResourceZoneNode[] {
           zoneIndex,
           rarity,
           slotIndex,
-          position: { x: -800, y: -800 + slotIndex * 180 },
+          position: { ...positions[zoneIndex] },
           depositCount,
           perDepositMaxRatePerMinute: ore.perDepositMaxRatePerMinute,
           maxRatePerMinute: depositCount * ore.perDepositMaxRatePerMinute,
         });
         slotIndex++;
       }
+      regionIndex++;
     }
   }
 

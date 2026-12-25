@@ -1,6 +1,5 @@
 import {
   getBuildingDef,
-  getItemDef,
   getRecipeDef,
   getRecipesForBuilding,
   itemName,
@@ -207,20 +206,16 @@ export function getRecipeChangeConflict(
   }
 
   const discardedInventory: InventoryLine[] = [];
-  if (building.definitionId === 'storage') {
-    // Storage is handled by its own picker; recipe buildings never use shared storage.
-  } else {
-    const inputCapacity = def.inputBufferCapacity;
-    const outputCapacity = def.outputBufferCapacity;
-    for (const [itemId, qty] of Object.entries(building.inputBuffers)) {
-      if (qty > 0 && !inputIds.has(itemId)) {
-        discardedInventory.push({ itemId, qty, capacity: inputCapacity });
-      }
+  const inputCapacity = def.inputBufferCapacity;
+  const outputCapacity = def.outputBufferCapacity;
+  for (const [itemId, qty] of Object.entries(building.inputBuffers)) {
+    if (qty > 0 && !inputIds.has(itemId)) {
+      discardedInventory.push({ itemId, qty, capacity: inputCapacity });
     }
-    for (const [itemId, qty] of Object.entries(building.outputBuffers)) {
-      if (qty > 0 && !outputIds.has(itemId)) {
-        discardedInventory.push({ itemId, qty, capacity: outputCapacity });
-      }
+  }
+  for (const [itemId, qty] of Object.entries(building.outputBuffers)) {
+    if (qty > 0 && !outputIds.has(itemId)) {
+      discardedInventory.push({ itemId, qty, capacity: outputCapacity });
     }
   }
 
@@ -316,94 +311,6 @@ export function applyRecipeChange(
   target.reservedOutput = {};
   target.batch = undefined;
   target.recipeId = newRecipeId;
-  return next;
-}
-
-export function getStorageItemChangeConflict(
-  world: WorldDefinition,
-  state: GameState,
-  buildingId: string,
-  newItemId: string,
-): ChangeConflict | null {
-  const building = state.buildingNodes[buildingId];
-  if (!building || building.definitionId !== 'storage') throw new Error('仓库不存在');
-  if (!getItemDef(newItemId)) throw new Error('未知物品');
-  if (building.selectedItemId === newItemId) return null;
-
-  const removedConnectionIds: string[] = [];
-  for (const connection of state.connections) {
-    if (
-      (connection.targetNodeId === buildingId || connection.sourceNodeId === buildingId) &&
-      connection.itemId !== newItemId
-    ) {
-      removedConnectionIds.push(connection.id);
-    }
-  }
-  const discardedInventory: InventoryLine[] = [];
-  if ((building.sharedStorage ?? 0) > 0 && building.selectedItemId) {
-    discardedInventory.push({
-      itemId: building.selectedItemId,
-      qty: building.sharedStorage ?? 0,
-      capacity: getBuildingDef('storage').storageCapacity ?? 1000,
-    });
-  }
-  if (removedConnectionIds.length === 0 && discardedInventory.length === 0) return null;
-
-  const lines: string[] = [];
-  for (const connectionId of unique(removedConnectionIds)) {
-    const connection = state.connections.find((c) => c.id === connectionId);
-    if (connection) lines.push('移除连接：' + describeConnection(world, state, connection));
-  }
-  for (const line of discardedInventory) {
-    lines.push('丢弃库存：' + itemName(line.itemId) + ' ×' + line.qty);
-  }
-  return {
-    kind: 'storage',
-    title: '更换仓储物料',
-    message:
-      '将仓库物料更换为「' + itemName(newItemId) + '」会移除不兼容连线并丢弃现有库存，是否继续？',
-    lines,
-    connectionIds: unique(removedConnectionIds),
-    discardedInventory,
-    affectedNodeIds: unique([
-      buildingId,
-      ...removedConnectionIds.flatMap((id) => {
-        const connection = state.connections.find((c) => c.id === id);
-        return connection ? [connection.sourceNodeId, connection.targetNodeId] : [];
-      }),
-    ]),
-  };
-}
-
-export function applyStorageItemChange(
-  state: GameState,
-  buildingId: string,
-  newItemId: string,
-): GameState {
-  const building = state.buildingNodes[buildingId];
-  if (!building || building.definitionId !== 'storage') return state;
-  if (!getItemDef(newItemId)) return state;
-  if (building.selectedItemId === newItemId) return state;
-  const next = cloneGameState(state);
-  const target = next.buildingNodes[buildingId];
-  const removedEdgeIds = new Set<string>();
-  next.connections = next.connections.filter((connection) => {
-    if (
-      (connection.targetNodeId === buildingId || connection.sourceNodeId === buildingId) &&
-      connection.itemId !== newItemId
-    ) {
-      removedEdgeIds.add(connection.id);
-      return false;
-    }
-    return true;
-  });
-  removeEdgeStats(next, removedEdgeIds);
-  target.selectedItemId = newItemId;
-  target.sharedStorage = 0;
-  target.inputBuffers = {};
-  target.outputBuffers = {};
-  target.reservedOutput = {};
-  target.batch = undefined;
   return next;
 }
 

@@ -11,6 +11,7 @@ import {
 } from '../domain/ports';
 import {
   getRecipeForBuilding,
+  getStorageUsed,
   getZoneActualRate,
 } from '../domain/state';
 import type {
@@ -127,9 +128,8 @@ export function deriveNodeStatus(
   }
 
   if (building.definitionId === 'storage') {
-    if (!building.selectedItemId) return { code: 'no_item', label: '未选物料', tone: 'warning', isWorking: false };
     const capacity = getBuildingDef('storage').storageCapacity ?? 0;
-    if ((building.sharedStorage ?? 0) >= capacity) {
+    if (getStorageUsed(building) >= capacity) {
       return { code: 'blocked', label: '仓库已满', tone: 'blocked', isWorking: false };
     }
     return { code: 'running', label: '可接收', tone: 'running', isWorking: false };
@@ -223,9 +223,9 @@ export function getRecipeOutputsSummary(
     return zone ? (getItemDef(zone.itemId)?.name ?? zone.itemId) : '未绑定矿区';
   }
   if (building.definitionId === 'storage') {
-    return building.selectedItemId
-      ? (getItemDef(building.selectedItemId)?.name ?? building.selectedItemId)
-      : '未选物料';
+    const used = getStorageUsed(building);
+    const kinds = Object.values(building.sharedStorage ?? {}).filter((qty) => qty > 0).length;
+    return kinds > 0 ? '混合仓储 ' + used + '/' + (getBuildingDef('storage').storageCapacity ?? 1000) : '空仓库';
   }
   const recipe = getRecipeDef(building.recipeId);
   return recipe ? recipe.name : '未选配方';

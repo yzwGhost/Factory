@@ -95,6 +95,16 @@
   right: -5px !important;
 }
 
+.canvas-stage .react-flow__handle.factory-handle--generic {
+  border-color: #b3a17f;
+  background: #29261f;
+}
+
+.canvas-stage .react-flow__handle.factory-handle--generic:hover {
+  border-color: #e3cfa4;
+  background: #5a4c32;
+}
+
 .canvas-stage .react-flow__connection-path {
   stroke: var(--accent) !important;
   stroke-width: 2 !important;
@@ -120,9 +130,32 @@
 .resource-belt {
   border: 1px dashed rgba(111, 127, 140, 0.55);
   background: rgba(27, 32, 37, 0.28);
-  border-radius: 10px;
+  border-radius: 12px;
   pointer-events: none;
   z-index: 0;
+}
+
+.resource-region {
+  position: absolute;
+  border: 1px dashed rgba(111, 127, 140, 0.28);
+  background: rgba(20, 24, 28, 0.2);
+  border-radius: 9px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.resource-region__label {
+  position: absolute;
+  top: -11px;
+  left: 10px;
+  padding: 2px 6px;
+  border: 1px solid #30383e;
+  border-radius: 4px;
+  background: #171b1f;
+  color: #8d9aa5;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .resource-belt__title {
@@ -354,6 +387,15 @@
   background: #1c262d;
 }
 
+.edge-label__mixed {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid #3f5c4c;
+  border-radius: 3px;
+  color: #b7d4c0;
+  font-size: 9px;
+}
+
 .build-hint {
   position: absolute;
   z-index: 9;
@@ -392,7 +434,8 @@
 .canvas-stage[data-detail="low"] .node-name,
 .canvas-stage[data-detail="low"] .node-summary,
 .canvas-stage[data-detail="low"] .node-status-text,
-.canvas-stage[data-detail="low"] .resource-belt__title {
+.canvas-stage[data-detail="low"] .resource-belt__title,
+.canvas-stage[data-detail="low"] .resource-region__label {
   display: none;
 }
 

@@ -17,12 +17,15 @@ import {
   getNodePorts,
   type PortDef,
 } from '../../domain/ports';
-import { getRecipeForBuilding } from '../../domain/state';
+import {
+  getRecipeForBuilding,
+  getStorageUsed,
+} from '../../domain/state';
 import {
   deriveNodeStatus,
   getBuildingActualRate,
 } from '../../simulation/status';
-import type { BuildingNode as BuildingNodeState } from '../../domain/types';
+import type { BuildingNode as BuildingNodeState, WorldDefinition, GameState } from '../../domain/types';
 import { BuildingSprite } from '../BuildingSprite';
 
 function handleTop(count: number, index: number): number {
@@ -32,11 +35,7 @@ function handleTop(count: number, index: number): number {
   return start + index * spacing;
 }
 
-function summaryText(
-  world: NonNullable<ReturnType<typeof useGameStore.getState>['world']>,
-  state: NonNullable<ReturnType<typeof useGameStore.getState>['gameState']>,
-  building: BuildingNodeState,
-): string {
+function summaryText(world: WorldDefinition, state: GameState, building: BuildingNodeState): string {
   if (building.definitionId === 'mining_drill') {
     const zone = getBoundZone(world, state, building.id);
     if (!zone) return '未绑定矿区';
@@ -49,11 +48,15 @@ function summaryText(
     const rate = getBuildingActualRate(state, building.id).perMinute;
     return recipe.name + ' · ' + rate.toFixed(1) + '/min';
   }
-  const item = building.selectedItemId;
-  if (!item) return '未选物料';
-  const stored = building.sharedStorage ?? 0;
+  const used = getStorageUsed(building);
   const capacity = getBuildingDef('storage').storageCapacity ?? 1000;
-  return itemName(item) + ' ' + stored + '/' + capacity;
+  const kinds = Object.values(building.sharedStorage ?? {}).filter((qty) => qty > 0).length;
+  return kinds > 0 ? kinds + ' 种 · ' + used + '/' + capacity : '空仓库';
+}
+
+function handleTitle(port: PortDef): string {
+  if (port.itemId === '*' && !port.generic) return '连接任意矿区以绑定矿种';
+  return port.label + (port.direction === 'target' ? ' 输入' : ' 输出');
 }
 
 export const BuildingNode = memo(function BuildingNode({ id, selected }: NodeProps<FactoryNode>) {
@@ -68,9 +71,9 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
   const ports: PortDef[] = useMemo(() => {
     if (!world || !gameState) return [];
     return getNodePorts(world, gameState, id);
-    // Ports only change with recipe, storage selection or mining binding.
+    // Ports only change with recipe, mining binding or building type.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world, building?.definitionId, building?.recipeId, building?.selectedItemId, boundZoneId]);
+  }, [world, building?.definitionId, building?.recipeId, boundZoneId]);
 
   const portsSignature = ports
     .map((port) => port.direction + ':' + port.id + ':' + port.itemId)
@@ -111,13 +114,13 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
           type="target"
           position={Position.Left}
           id={port.id}
-          className="factory-handle factory-handle--in"
-          style={{ top: handleTop(inputs.length, index) }}
-          title={
-            port.itemId === '*'
-              ? '连接任意矿区以绑定矿种'
-              : port.label + ' 输入'
+          data-port-id={port.id}
+          data-port-dir="in"
+          className={
+            'factory-handle factory-handle--in' + (port.generic ? ' factory-handle--generic' : '')
           }
+          style={{ top: handleTop(inputs.length, index) }}
+          title={handleTitle(port)}
         />
       ))}
 
@@ -139,9 +142,13 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
           type="source"
           position={Position.Right}
           id={port.id}
-          className="factory-handle factory-handle--out"
+          data-port-id={port.id}
+          data-port-dir="out"
+          className={
+            'factory-handle factory-handle--out' + (port.generic ? ' factory-handle--generic' : '')
+          }
           style={{ top: handleTop(outputs.length, index) }}
-          title={port.label + ' 输出'}
+          title={handleTitle(port)}
         />
       ))}
     </div>

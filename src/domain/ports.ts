@@ -1,4 +1,11 @@
 import type { BuildingNode, Connection, ResourceZoneNode, WorldDefinition, GameState } from './types';
+import {
+  DRILL_OUTPUT_PORTS,
+  RECIPE_INPUT_PORTS_PER_ITEM,
+  RECIPE_OUTPUT_PORTS_PER_ITEM,
+  STORAGE_INPUT_PORTS,
+  STORAGE_OUTPUT_PORTS,
+} from './types';
 import { getBuildingDef, getItemDef, getOreDef, getRecipeDef, itemName } from './registry';
 
 export type PortDirection = 'source' | 'target';
@@ -6,9 +13,11 @@ export type PortDirection = 'source' | 'target';
 export interface PortDef {
   id: string;
   direction: PortDirection;
-  /** '*' is only used by an unbound mining drill input port. */
+  /** '*' marks either an unbound drill input or a generic mixed-warehouse port. */
   itemId: string;
   label: string;
+  /** True only for mixed-warehouse generic input/output ports. */
+  generic?: boolean;
 }
 
 export function resourceZoneDisplayName(zone: Pick<ResourceZoneNode, 'itemId' | 'zoneIndex'>): string {
@@ -84,25 +93,34 @@ function recipePorts(building: BuildingNode): PortDef[] {
   if (!def.recipeBuildingType) return [];
   const recipe = getRecipeDef(building.recipeId);
   if (!recipe || recipe.buildingType !== def.recipeBuildingType) return [];
-  return [
-    ...recipe.inputs.map<PortDef>((input) => ({
-      id: inputPortId(input.itemId),
-      direction: 'target',
-      itemId: input.itemId,
-      label: itemName(input.itemId),
-    })),
-    ...recipe.outputs.map<PortDef>((output) => ({
-      id: outputPortId(output.itemId),
-      direction: 'source',
-      itemId: output.itemId,
-      label: itemName(output.itemId),
-    })),
-  ];
+
+  const ports: PortDef[] = [];
+  for (const input of recipe.inputs) {
+    for (let slot = 0; slot < RECIPE_INPUT_PORTS_PER_ITEM; slot++) {
+      ports.push({
+        id: slot === 0 ? inputPortId(input.itemId) : inputPortId(input.itemId) + ':' + (slot + 1),
+        direction: 'target',
+        itemId: input.itemId,
+        label: itemName(input.itemId) + ' ' + (slot + 1),
+      });
+    }
+  }
+  for (const output of recipe.outputs) {
+    for (let slot = 0; slot < RECIPE_OUTPUT_PORTS_PER_ITEM; slot++) {
+      ports.push({
+        id: slot === 0 ? outputPortId(output.itemId) : outputPortId(output.itemId) + ':' + (slot + 1),
+        direction: 'source',
+        itemId: output.itemId,
+        label: itemName(output.itemId) + ' ' + (slot + 1),
+      });
+    }
+  }
+  return ports;
 }
 
 /**
  * Returns the current domain ports for a node. Ports are derived from recipe,
- * storage selection and mining binding, never persisted separately.
+ * mining binding or warehouse type, never persisted separately.
  */
 export function getNodePortsFromConnections(
   world: WorldDefinition,
@@ -138,12 +156,14 @@ export function getNodePortsFromConnections(
       },
     ];
     if (boundZone) {
-      ports.push({
-        id: DEFAULT_OUTPUT_PORT,
-        direction: 'source',
-        itemId: boundZone.itemId,
-        label: itemName(boundZone.itemId),
-      });
+      for (let slot = 0; slot < DRILL_OUTPUT_PORTS; slot++) {
+        ports.push({
+          id: slot === 0 ? DEFAULT_OUTPUT_PORT : 'out:' + (slot + 1),
+          direction: 'source',
+          itemId: boundZone.itemId,
+          label: itemName(boundZone.itemId) + ' ' + (slot + 1),
+        });
+      }
     }
     return ports;
   }
@@ -151,21 +171,26 @@ export function getNodePortsFromConnections(
   if (def.recipeBuildingType) return recipePorts(building);
 
   if (building.definitionId === 'storage') {
-    if (!building.selectedItemId) return [];
-    return [
-      {
-        id: 'in',
+    const ports: PortDef[] = [];
+    for (let slot = 0; slot < STORAGE_INPUT_PORTS; slot++) {
+      ports.push({
+        id: slot === 0 ? 'in' : 'in:' + (slot + 1),
         direction: 'target',
-        itemId: building.selectedItemId,
-        label: itemName(building.selectedItemId),
-      },
-      {
-        id: 'out',
+        itemId: '*',
+        label: '通用 ' + (slot + 1),
+        generic: true,
+      });
+    }
+    for (let slot = 0; slot < STORAGE_OUTPUT_PORTS; slot++) {
+      ports.push({
+        id: slot === 0 ? 'out' : 'out:' + (slot + 1),
         direction: 'source',
-        itemId: building.selectedItemId,
-        label: itemName(building.selectedItemId),
-      },
-    ];
+        itemId: '*',
+        label: '通用 ' + (slot + 1),
+        generic: true,
+      });
+    }
+    return ports;
   }
 
   return [];
@@ -190,6 +215,30 @@ export function getBuildingInputPorts(world: WorldDefinition, state: GameState, 
 
 export function getBuildingOutputPorts(world: WorldDefinition, state: GameState, nodeId: string): PortDef[] {
   return getNodePorts(world, state, nodeId).filter((port) => port.direction === 'source');
+}
+
+/**
+ * Resolves the carried item for an ordinary (non resource->drill) connection.
+ * Generic warehouse outputs/inputs use '*' and adapt to the other side:
+ * warehouse -> recipe input carries the recipe item; recipe output -> warehouse
+ * carries the recipe output; warehouse -> warehouse carries mixed items ('*').
+ */
+export function matchOrdinaryPortItems(
+  sourcePort: PortDef,
+  targetPort: PortDef,
+): { ok: true; itemId: string } | { ok: false } {
+  if (sourcePort.direction !== 'source' || targetPort.direction !== 'target') return { ok: false };
+  if (sourcePort.generic && targetPort.generic) return { ok: true, itemId: '*' };
+  if (sourcePort.generic) {
+    return targetPort.itemId === '*' ? { ok: false } : { ok: true, itemId: targetPort.itemId };
+  }
+  if (targetPort.generic) {
+    return sourcePort.itemId === '*' ? { ok: false } : { ok: true, itemId: sourcePort.itemId };
+  }
+  if (sourcePort.itemId === '*' || targetPort.itemId === '*') return { ok: false };
+  return sourcePort.itemId === targetPort.itemId
+    ? { ok: true, itemId: sourcePort.itemId }
+    : { ok: false };
 }
 
 export function itemDefOrUndefined(itemId: string) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type CSSProperties, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -20,7 +20,8 @@ import type { FactoryEdge, FactoryNode } from './flowProjection';
 import { ResourceNode } from '../components/nodes/ResourceNode';
 import { BuildingNode } from '../components/nodes/BuildingNode';
 import { FactoryEdge as FactoryEdgeComponent } from '../components/nodes/FactoryEdge';
-import { getBuildingDef } from '../domain/registry';
+import { getBuildingDef, getOreDef } from '../domain/registry';
+import { getCategoryRegionViews, getResourceBeltBounds } from '../domain/beltLayout';
 import type { BuildingType } from '../domain/types';
 
 const nodeTypes = {
@@ -53,20 +54,31 @@ export function CanvasBoard() {
   const buildTool = useGameStore((state) => state.buildTool);
   const zoom = useGameStore((state) => state.zoom);
   const world = useGameStore((state) => state.world);
+  const zones = world?.resourceZoneNodes ?? [];
 
   const detailLevel = zoom < 0.5 ? 'low' : zoom < 0.72 ? 'mid' : 'high';
 
   useEffect(() => {
     const worldId = world?.worldId;
     if (!worldId || initializedWorldRef.current === worldId) return;
+    const zoneList = world?.resourceZoneNodes ?? [];
+    if (zoneList.length === 0) return;
     const frame = window.requestAnimationFrame(() => {
       const element = wrapperRef.current;
       if (!element) return;
       const rect = element.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
-      // Initial view focuses the ordinary-rarity upper resource slots and the
-      // construction space to their right; the remaining zones are below.
-      const region = { x: -900, y: -860, width: 1300, height: 1080 };
+      // Frame the enlarged grouped resource belt plus construction space to its right.
+      const minX = Math.min(...zoneList.map((zone) => zone.position.x));
+      const maxX = Math.max(...zoneList.map((zone) => zone.position.x + 120));
+      const minY = Math.min(...zoneList.map((zone) => zone.position.y));
+      const maxY = Math.max(...zoneList.map((zone) => zone.position.y + 128));
+      const region = {
+        x: minX - 70,
+        y: minY - 70,
+        width: maxX - minX + 140 + 470,
+        height: maxY - minY + 150,
+      };
       const padLeft = 120;
       const padRight = 70;
       const padTop = 58;
@@ -75,7 +87,7 @@ export function CanvasBoard() {
       const availableHeight = Math.max(200, rect.height - padTop - padBottom);
       const nextZoom = Math.max(
         0.45,
-        Math.min(0.88, Math.min(availableWidth / region.width, availableHeight / region.height)),
+        Math.min(0.84, Math.min(availableWidth / region.width, availableHeight / region.height)),
       );
       const x = padLeft + (availableWidth - region.width * nextZoom) / 2 - region.x * nextZoom;
       const y = padTop + (availableHeight - region.height * nextZoom) / 2 - region.y * nextZoom;
@@ -84,7 +96,7 @@ export function CanvasBoard() {
       useGameStore.getState().setZoom(nextZoom);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [world?.worldId, setViewport]);
+  }, [world?.worldId, world?.resourceZoneNodes, setViewport]);
 
   const onNodesChange = useCallback((changes: FlowNodeChanges) => {
     useGameStore.getState().applyFlowNodeChanges(changes);
@@ -117,8 +129,9 @@ export function CanvasBoard() {
   }, []);
 
   const onPaneClick = useCallback(
-    (event: React.MouseEvent) => {
+    (event: ReactMouseEvent) => {
       const state = useGameStore.getState();
+      state.closeContextMenu();
       if (state.buildTool) {
         const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
         state.placeBuilding(state.buildTool, position);
@@ -130,7 +143,17 @@ export function CanvasBoard() {
     [screenToFlowPosition],
   );
 
-  const onDragOver = useCallback((event: React.DragEvent) => {
+  const onNodeContextMenu = useCallback((event: ReactMouseEvent, node: FactoryNode) => {
+    event.preventDefault();
+    useGameStore.getState().openContextMenu(node.id, event.clientX, event.clientY);
+  }, []);
+
+  const onPaneContextMenu = useCallback((event: MouseEvent | ReactMouseEvent) => {
+    event.preventDefault();
+    useGameStore.getState().closeContextMenu();
+  }, []);
+
+  const onDragOver = useCallback((event: DragEvent) => {
     if (event.dataTransfer.types.includes('application/x-node-factory-building')) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'copy';
@@ -138,7 +161,7 @@ export function CanvasBoard() {
   }, []);
 
   const onDrop = useCallback(
-    (event: React.DragEvent) => {
+    (event: DragEvent) => {
       const raw =
         event.dataTransfer.getData('application/x-node-factory-building') ||
         event.dataTransfer.getData('text/plain');
@@ -152,19 +175,8 @@ export function CanvasBoard() {
 
   const isValidConnection = useCallback(() => true, []);
 
-  const zones = world?.resourceZoneNodes ?? [];
-  let beltStyle: React.CSSProperties | null = null;
-  if (zones.length > 0) {
-    const top = Math.min(...zones.map((zone) => zone.position.y)) - 52;
-    const bottom = Math.max(...zones.map((zone) => zone.position.y)) + 128 + 28;
-    beltStyle = {
-      position: 'absolute',
-      left: -842,
-      top,
-      width: 212,
-      height: bottom - top,
-    };
-  }
+  const beltBounds = getResourceBeltBounds(zones);
+  const categoryViews = getCategoryRegionViews(zones);
 
   return (
     <div
@@ -174,6 +186,7 @@ export function CanvasBoard() {
       data-build-mode={buildTool ? 'true' : 'false'}
       onDragOver={onDragOver}
       onDrop={onDrop}
+      onContextMenu={(event) => event.preventDefault()}
     >
       <ReactFlow<FactoryNode, FactoryEdge>
         nodes={flowNodes}
@@ -185,6 +198,9 @@ export function CanvasBoard() {
         onConnect={onConnect}
         onNodeDragStop={onNodeDragStop}
         onPaneClick={onPaneClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onPaneContextMenu={onPaneContextMenu}
+        onEdgeContextMenu={onPaneContextMenu}
         onMove={(_event, viewport) => useGameStore.getState().setZoom(viewport.zoom)}
         isValidConnection={isValidConnection}
         connectionMode={ConnectionMode.Strict}
@@ -204,16 +220,42 @@ export function CanvasBoard() {
         fitView={false}
         proOptions={{ hideAttribution: true }}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={20}
-          size={1}
-          color="#353A3F"
-        />
-        {beltStyle ? (
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#353A3F" />
+        {beltBounds ? (
           <ViewportPortal>
-            <div className="resource-belt" style={beltStyle} aria-hidden="true">
+            <div
+              className="resource-belt"
+              style={
+                {
+                  position: 'absolute',
+                  left: beltBounds.x,
+                  top: beltBounds.y,
+                  width: beltBounds.width,
+                  height: beltBounds.height,
+                } as CSSProperties
+              }
+              aria-hidden="true"
+            >
               <span className="resource-belt__title">矿产资源带</span>
+              {categoryViews.map((view) => {
+                const ore = getOreDef(view.itemId);
+                return (
+                  <div
+                    key={view.itemId}
+                    className="resource-region"
+                    data-category={view.itemId}
+                    style={{
+                      position: 'absolute',
+                      left: view.x - beltBounds.x,
+                      top: view.y - beltBounds.y,
+                      width: view.width,
+                      height: view.height,
+                    }}
+                  >
+                    <span className="resource-region__label">{ore?.name ?? view.itemId}区</span>
+                  </div>
+                );
+              })}
             </div>
           </ViewportPortal>
         ) : null}

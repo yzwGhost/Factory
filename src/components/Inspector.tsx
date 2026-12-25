@@ -10,6 +10,9 @@ import {
 } from '../domain/registry';
 import { getBuildingToolbarIcon } from '../assets/assetMap';
 import { isResourceZoneId, resourceZoneDisplayName } from '../domain/ports';
+import {
+  getStorageUsed,
+} from '../domain/state';
 import { useGameStore } from '../editor/gameStore';
 import {
   clampPercent,
@@ -39,11 +42,13 @@ function InventoryBar({
   qty,
   capacity,
   reserved = 0,
+  showCapacity = true,
 }: {
   itemId: string;
   qty: number;
   capacity: number;
   reserved?: number;
+  showCapacity?: boolean;
 }) {
   const item = getItemDef(itemId);
   const percent = clampPercent(qty, capacity);
@@ -57,8 +62,14 @@ function InventoryBar({
         <div className="inv-top">
           <span className="inv-name">{item?.name ?? itemId}</span>
           <span className="mono muted">
-            {qty}
-            {reserved > 0 ? ' + 预留 ' + reserved : ''} / {capacity}
+            {showCapacity ? (
+              <>
+                {qty}
+                {reserved > 0 ? ' + 预留 ' + reserved : ''} / {capacity}
+              </>
+            ) : (
+              <>× {qty}</>
+            )}
           </span>
         </div>
         <div className="meter meter--blue" role="presentation">
@@ -78,7 +89,7 @@ function InventoryBar({
 function ResourceInspector({ zoneId }: { zoneId: string }) {
   const world = useGameStore((state) => state.world);
   const gameState = useGameStore((state) => state.gameState);
-  const clearSelection = useGameStore((state) => state.clearSelection);
+  const closeInspector = useGameStore((state) => state.closeInspector);
   if (!world || !gameState) return null;
   const zone = world.resourceZoneNodes.find((entry) => entry.id === zoneId);
   if (!zone) return null;
@@ -108,7 +119,7 @@ function ResourceInspector({ zoneId }: { zoneId: string }) {
           className="icon-button inspector__close"
           aria-label="关闭矿区详情"
           title="关闭"
-          onClick={clearSelection}
+          onClick={closeInspector}
         >
           ×
         </button>
@@ -173,9 +184,7 @@ function ResourceInspector({ zoneId }: { zoneId: string }) {
             矿区储量为无限，所有连接到本矿区的采矿机共享 {zone.maxRatePerMinute} 件/分钟的上限。
             同类矿种的其它矿区拥有独立额度，虚拟矿脉不单独显示或连接。
           </p>
-          <p className="body-copy">
-            矿区固定不可移动、不可删除；只能通过右侧输出端口连接采矿机。
-          </p>
+          <p className="body-copy">矿区固定不可移动、不可删除；只能通过右侧输出端口连接采矿机。</p>
         </section>
       </div>
       <div className="inspector__footer inspector__footer--static">
@@ -198,13 +207,33 @@ function recipeOutputSummary(building: BuildingNodeState): string {
   return recipe.outputs.map((output) => itemName(output.itemId) + ' ×' + output.qty).join(' · ');
 }
 
+function MixedStorageRow({ itemId, qty, capacity }: { itemId: string; qty: number; capacity: number }) {
+  const item = getItemDef(itemId);
+  const percent = clampPercent(qty, capacity);
+  return (
+    <div className="inv-row">
+      <div className="item-box">
+        <ItemGlyph itemId={itemId} size={30} />
+      </div>
+      <div className="inv-main">
+        <div className="inv-top">
+          <span className="inv-name">{item?.name ?? itemId}</span>
+          <span className="mono muted">× {qty}</span>
+        </div>
+        <div className="meter meter--blue" role="presentation">
+          <div className="meter__fill" style={{ width: percent + '%' }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BuildingInspector({ buildingId }: { buildingId: string }) {
   const world = useGameStore((state) => state.world);
   const gameState = useGameStore((state) => state.gameState);
-  const clearSelection = useGameStore((state) => state.clearSelection);
+  const closeInspector = useGameStore((state) => state.closeInspector);
   const toggleBuildingEnabled = useGameStore((state) => state.toggleBuildingEnabled);
   const openRecipePicker = useGameStore((state) => state.openRecipePicker);
-  const openStoragePicker = useGameStore((state) => state.openStoragePicker);
   const requestDeleteNode = useGameStore((state) => state.requestDeleteNode);
   const pendingConfirmOpen = useGameStore((state) => state.pendingConfirm !== null);
   const [expandedNote, setExpandedNote] = useState(false);
@@ -220,8 +249,10 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
   const theoreticalTotal = Object.values(theoreticalRates).reduce((sum, value) => sum + value, 0);
   const icon = getBuildingToolbarIcon(building.definitionId);
   const storageCapacity = def.storageCapacity ?? 1000;
-  const stored = building.sharedStorage ?? 0;
-  const selectedItem = building.selectedItemId ? getItemDef(building.selectedItemId) : undefined;
+  const stored = getStorageUsed(building);
+  const storageEntries = Object.entries(building.sharedStorage ?? {})
+    .filter(([, qty]) => qty > 0)
+    .sort((a, b) => (itemName(a[0]) < itemName(b[0]) ? -1 : itemName(a[0]) > itemName(b[0]) ? 1 : 0));
   const isRecipeMachine = building.definitionId === 'smelter' || building.definitionId === 'assembler';
   const isDrill = building.definitionId === 'mining_drill';
   const isStorage = building.definitionId === 'storage';
@@ -229,16 +260,14 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
     ? gameState.connections
         .filter(
           (connection) =>
-            connection.targetNodeId === buildingId &&
-            isResourceZoneId(world, connection.sourceNodeId),
+            connection.targetNodeId === buildingId && isResourceZoneId(world, connection.sourceNodeId),
         )
         .map((connection) => connection.itemId)[0]
     : undefined;
   const boundZone = isDrill
     ? world.resourceZoneNodes.find((zone) =>
         gameState.connections.some(
-          (connection) =>
-            connection.targetNodeId === buildingId && connection.sourceNodeId === zone.id,
+          (connection) => connection.targetNodeId === buildingId && connection.sourceNodeId === zone.id,
         ),
       )
     : undefined;
@@ -250,7 +279,6 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
       ? clampPercent(building.batch.progressTicks, recipe.durationTicks)
       : 0
     : 0;
-
   const batchNote = building.batch
     ? '批处理进行中'
     : status.code === 'waiting'
@@ -274,7 +302,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           className="icon-button inspector__close"
           aria-label="关闭建筑详情"
           title="关闭（不影响生产）"
-          onClick={clearSelection}
+          onClick={closeInspector}
         >
           ×
         </button>
@@ -287,22 +315,25 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
             <StatusLabel tone={status.tone} label={status.label} />
           </div>
           {isStorage ? (
-            <div className="pair">
-              <div className="stat">
-                <div className="stat__label">当前库存</div>
-                <div className="stat__val mono">
-                  {stored}
-                  <span className="stat__unit"> / {storageCapacity}</span>
+            <>
+              <div className="pair">
+                <div className="stat">
+                  <div className="stat__label">当前库存</div>
+                  <div className="stat__val mono">
+                    {stored}
+                    <span className="stat__unit"> / {storageCapacity}</span>
+                  </div>
+                </div>
+                <div className="stat">
+                  <div className="stat__label">剩余空间</div>
+                  <div className="stat__val mono">
+                    {Math.max(0, storageCapacity - stored)}
+                    <span className="stat__unit"> 件</span>
+                  </div>
                 </div>
               </div>
-              <div className="stat">
-                <div className="stat__label">剩余空间</div>
-                <div className="stat__val mono">
-                  {Math.max(0, storageCapacity - stored)}
-                  <span className="stat__unit"> 件</span>
-                </div>
-              </div>
-            </div>
+              <p className="metric-note">混合存储：所有物品共享 {storageCapacity} 件总容量。</p>
+            </>
           ) : (
             <>
               <div className="pair">
@@ -331,7 +362,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
 
         <section className="section">
           <div className="section-head">
-            <span>{isDrill ? '矿区绑定' : isStorage ? '仓储物料' : '当前配方'}</span>
+            <span>{isDrill ? '矿区绑定' : isStorage ? '仓储规则' : '当前配方'}</span>
             {isRecipeMachine && recipe ? (
               <span className="muted tiny">{recipe.durationTicks} 秒/批</span>
             ) : null}
@@ -418,27 +449,15 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           ) : null}
 
           {isStorage ? (
-            <button
-              type="button"
-              className={'recipe-button' + (selectedItem ? '' : ' is-empty')}
-              onClick={() => openStoragePicker(buildingId)}
-              title="选择仓储物料"
-            >
-              <div className="recipe-symbol" aria-hidden="true">
-                {selectedItem ? <ItemGlyph itemId={selectedItem.id} size={30} /> : '◌'}
+            <div className="static-card">
+              <div className="item-box item-box--empty" aria-hidden="true">
+                ▣
               </div>
-              <div className="recipe-button__text">
-                <strong>{selectedItem ? selectedItem.name : '选择存储物料'}</strong>
-                <small>
-                  {selectedItem
-                    ? '仅接收和输出 ' + selectedItem.name + '，切换物料会丢弃现有库存'
-                    : '点击为仓库指定唯一物料类型'}
-                </small>
+              <div className="static-card__main">
+                <strong>混合存储 · 不限制物料类型</strong>
+                <small>不需要选择仓储物料；下游需要什么物品时，管道会自动从仓库取用。</small>
               </div>
-              <span className="recipe-button__chev" aria-hidden="true">
-                ⌄
-              </span>
-            </button>
+            </div>
           ) : null}
         </section>
 
@@ -448,7 +467,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
               <div className="section-head">
                 <span>输入库存</span>
                 <span className="muted tiny">
-                  {recipe ? recipe.inputs.length + ' 种材料' : '每物品上限 ' + inputCapacity}
+                  {recipe ? recipe.inputs.length + ' 种材料 · 每种 2 个独立端口' : '每物品上限 ' + inputCapacity}
                 </span>
               </div>
               {recipe ? (
@@ -468,7 +487,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
             <section className="section">
               <div className="section-head">
                 <span>输出库存</span>
-                <span className="muted tiny">每物品上限 {outputCapacity}</span>
+                <span className="muted tiny">每物品上限 {outputCapacity} · 2 个独立端口</span>
               </div>
               {recipe ? (
                 recipe.outputs.map((output) => (
@@ -491,7 +510,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           <section className="section">
             <div className="section-head">
               <span>输出缓存</span>
-              <span className="muted tiny">容量 {outputCapacity}</span>
+              <span className="muted tiny">容量 {outputCapacity} · 2 个独立端口</span>
             </div>
             {boundItemId ? (
               <InventoryBar
@@ -514,19 +533,37 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           <section className="section">
             <div className="section-head">
               <span>仓储库存</span>
-              <span className="muted tiny">单一物料 · 容量 {storageCapacity}</span>
+              <span className="muted tiny">
+                {storageEntries.length} 种物品 · 混合容量 {storageCapacity}
+              </span>
             </div>
-            {building.selectedItemId ? (
-              <InventoryBar
-                itemId={building.selectedItemId}
-                qty={stored}
-                capacity={storageCapacity}
-              />
+            <div className="storage-total">
+              <div className="inv-top">
+                <span>总占用</span>
+                <span className="mono muted">
+                  {stored} / {storageCapacity}
+                </span>
+              </div>
+              <div className="meter meter--blue" role="presentation">
+                <div className="meter__fill" style={{ width: clampPercent(stored, storageCapacity) + '%' }} />
+              </div>
+            </div>
+            {storageEntries.length > 0 ? (
+              <div className="storage-list">
+                {storageEntries.map(([itemId, qty]) => (
+                  <MixedStorageRow
+                    key={itemId}
+                    itemId={itemId}
+                    qty={qty}
+                    capacity={storageCapacity}
+                  />
+                ))}
+              </div>
             ) : (
-              <p className="empty-note">尚未选择存储物料。</p>
+              <p className="empty-note">仓库为空，可接收任意物品。</p>
             )}
             <p className="metric-note">
-              仓库只使用批准静态图标，不请求工作动画资源；满载时上游会逐级阻塞。
+              仓库有 4 个通用输入口与 4 个通用输出口；同一物品的多个端口是独立连接点，但共享仓库总容量。
             </p>
           </section>
         ) : null}
@@ -536,9 +573,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
             <div className="section-head">
               <span>近 60 秒实际产量</span>
               <span className="muted tiny">
-                {actualRate.observedSeconds > 0
-                  ? '观察 ' + actualRate.observedSeconds + ' 秒'
-                  : '尚无样本'}
+                {actualRate.observedSeconds > 0 ? '观察 ' + actualRate.observedSeconds + ' 秒' : '尚无样本'}
               </span>
             </div>
             <div className="rolling-rate mono">
@@ -575,13 +610,14 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           {expandedNote ? (
             <div className="disclosure-body">
               <p>
-                {isStorage
-                  ? '仓库只存储一种物料，默认容量 1000。变更物料或拆除建筑前会提示移除不兼容连线并丢弃库存。'
-                  : '输入/输出缓存每物品上限 60。缺料、暂停或输出已满时不会启动新批次；已启动批次会保留已预留的输出空间。'}
+                每个建筑有多个独立连接点：采矿机 1 个矿区输入和 2 个独立输出口；冶炼炉/组装机的每种原料有 2 个独立输入口、每种产物有 2 个独立输出口；仓库有 4 个通用输入口和 4 个通用输出口。
               </p>
               <p>
-                暂停运行不会取消进行中的批次，恢复后继续；更换配方、更换矿区绑定或拆除会取消批次并丢弃未完成批次原料。
+                {isStorage
+                  ? '仓库可同时混合存放多种物品，共享总容量。删除仓库前会提示丢弃全部库存并移除相关连接。'
+                  : '输入/输出缓存每物品上限 60。缺料、暂停或输出已满时不会启动新批次；更换配方、更换矿区绑定或拆除会取消批次并丢弃未完成批次原料。'}
               </p>
+              <p>管道样式与运输动画只表示实际流量，不改变固定 tick 的模拟结果。</p>
             </div>
           ) : null}
         </section>
@@ -614,11 +650,14 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
 export function Inspector() {
   const world = useGameStore((state) => state.world);
   const gameState = useGameStore((state) => state.gameState);
-  const selectedNodeIds = useGameStore((state) => state.selectedNodeIds);
-  if (!world || !gameState || selectedNodeIds.length !== 1) return null;
-  const nodeId = selectedNodeIds[0];
-  if (isResourceZoneId(world, nodeId)) return <ResourceInspector zoneId={nodeId} />;
-  if (gameState.buildingNodes[nodeId]) return <BuildingInspector buildingId={nodeId} />;
+  const inspectorNodeId = useGameStore((state) => state.inspectorNodeId);
+  if (!world || !gameState || !inspectorNodeId) return null;
+  if (isResourceZoneId(world, inspectorNodeId)) {
+    return <ResourceInspector zoneId={inspectorNodeId} />;
+  }
+  if (gameState.buildingNodes[inspectorNodeId]) {
+    return <BuildingInspector buildingId={inspectorNodeId} />;
+  }
   return null;
 }
 

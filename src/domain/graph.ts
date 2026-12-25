@@ -1,11 +1,11 @@
 import type { Connection, GameState, WorldDefinition } from './types';
-import { getBuildingDef } from './registry';
 import {
   DRILL_INPUT_PORT,
   getNodePortsFromConnections,
   getResourceZone,
   isBuildingNode,
   isResourceZoneId,
+  matchOrdinaryPortItems,
   type PortDef,
 } from './ports';
 
@@ -76,8 +76,6 @@ function findPort(ports: readonly PortDef[], portId: string): PortDef | undefine
 }
 
 function createsDirectedCycle(
-  world: WorldDefinition,
-  state: Pick<GameState, 'buildingNodes'>,
   edges: readonly Pick<Connection, 'sourceNodeId' | 'targetNodeId'>[],
   sourceNodeId: string,
   targetNodeId: string,
@@ -101,14 +99,12 @@ function createsDirectedCycle(
     seen.add(current);
     for (const next of adjacency.get(current) ?? []) stack.push(next);
   }
-  // Also make sure endpoints referenced above are not accidentally considered valid nodes.
-  void world;
-  void state;
   return false;
 }
 
 /**
  * Validates a new connection against the current graph. Existing graph is never modified.
+ * Supports multiple independent ports and generic mixed-warehouse ports.
  */
 export function validateConnection(
   world: WorldDefinition,
@@ -143,14 +139,11 @@ export function validateConnection(
   }
 
   const targetBuilding = state.buildingNodes[pending.targetNodeId];
-  const sourceBuilding = sourceIsBuilding ? state.buildingNodes[pending.sourceNodeId] : undefined;
-  const targetDef = getBuildingDef(targetBuilding.definitionId);
-
   if (sourceIsZone) {
     if (targetBuilding.definitionId !== 'mining_drill') {
       return connectionError('RESOURCE_DESTINATION_INVALID');
     }
-    // One mining drill is permanently bound to one resource zone.
+    if (targetPort.id !== DRILL_INPUT_PORT) return connectionError('INVALID_PORT');
     const existingBinding = state.connections.find(
       (connection) =>
         connection.targetNodeId === pending.targetNodeId &&
@@ -158,40 +151,28 @@ export function validateConnection(
         isResourceZoneId(world, connection.sourceNodeId),
     );
     if (existingBinding) return connectionError('DRILL_ALREADY_BOUND');
-  } else {
-    // A mining drill target may only be fed by a resource zone; all other building
-    // outputs are validated by item type below.
-    if (targetBuilding.definitionId === 'mining_drill') {
-      return connectionError('DRILL_REQUIRES_RESOURCE');
-    }
-  }
-
-  // Item compatibility. An unbound drill accepts any ore from a resource zone only.
-  let itemId: string;
-  if (targetPort.itemId === '*') {
-    if (!sourceIsZone || targetBuilding.definitionId !== 'mining_drill') {
-      return connectionError('ITEM_MISMATCH');
-    }
-    itemId = sourcePort.itemId;
-  } else {
-    if (sourcePort.itemId !== targetPort.itemId) return connectionError('ITEM_MISMATCH');
-    itemId = sourcePort.itemId;
-  }
-
-  // Explicitly resolve drill binding item against the concrete zone item if target
-  // already has a binding (different zone, same ore) to keep error messaging clear.
-  if (sourceIsZone && targetDef.id === 'mining_drill') {
     const zone = getResourceZone(world, pending.sourceNodeId);
     if (!zone) return connectionError('INVALID_SOURCE');
-    itemId = zone.itemId;
+    return {
+      ok: true,
+      connection: {
+        sourceNodeId: pending.sourceNodeId,
+        sourcePortId: pending.sourcePortId,
+        targetNodeId: pending.targetNodeId,
+        targetPortId: pending.targetPortId,
+        itemId: zone.itemId,
+      },
+    };
   }
 
-  if (!sourceBuilding && !sourceIsZone) return connectionError('INVALID_SOURCE');
-  if (!targetBuilding) return connectionError('INVALID_TARGET');
+  if (targetBuilding.definitionId === 'mining_drill') {
+    return connectionError('DRILL_REQUIRES_RESOURCE');
+  }
 
-  if (
-    createsDirectedCycle(world, state, state.connections, pending.sourceNodeId, pending.targetNodeId)
-  ) {
+  const matched = matchOrdinaryPortItems(sourcePort, targetPort);
+  if (!matched.ok) return connectionError('ITEM_MISMATCH');
+
+  if (createsDirectedCycle(state.connections, pending.sourceNodeId, pending.targetNodeId)) {
     return connectionError('CYCLE');
   }
 
@@ -202,7 +183,7 @@ export function validateConnection(
       sourcePortId: pending.sourcePortId,
       targetNodeId: pending.targetNodeId,
       targetPortId: pending.targetPortId,
-      itemId,
+      itemId: matched.itemId,
     },
   };
 }
@@ -299,13 +280,30 @@ export function validateConnectionGraph(
       });
       continue;
     }
-    if (sourcePort.itemId !== connection.itemId || targetPort.itemId !== connection.itemId) {
-      issues.push({ connectionId: connection.id, code: 'ITEM_MISMATCH', message: ERROR_MESSAGES.ITEM_MISMATCH });
-      continue;
+
+    if (sourceIsZone) {
+      if (targetPort.id !== DRILL_INPUT_PORT) {
+        issues.push({ connectionId: connection.id, code: 'INVALID_PORT', message: ERROR_MESSAGES.INVALID_PORT });
+        continue;
+      }
+      if (
+        sourcePort.itemId === '*' ||
+        targetPort.itemId === '*' ||
+        sourcePort.itemId !== targetPort.itemId ||
+        connection.itemId !== sourcePort.itemId
+      ) {
+        issues.push({ connectionId: connection.id, code: 'ITEM_MISMATCH', message: ERROR_MESSAGES.ITEM_MISMATCH });
+        continue;
+      }
+    } else {
+      const matched = matchOrdinaryPortItems(sourcePort, targetPort);
+      if (!matched.ok || matched.itemId !== connection.itemId) {
+        issues.push({ connectionId: connection.id, code: 'ITEM_MISMATCH', message: ERROR_MESSAGES.ITEM_MISMATCH });
+        continue;
+      }
     }
   }
 
-  // Duplicate check on exact endpoint tuple is also ensured for IDs even if items differ.
   const ids = new Set<string>();
   for (const connection of edges) {
     if (ids.has(connection.id)) {

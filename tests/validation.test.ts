@@ -90,7 +90,7 @@ describe('snapshot validation', () => {
     const cases: Array<[string, unknown]> = [
       ['worldId', { ...cloneRaw(state), worldId: 'other-world' }],
       ['layoutHash', { ...cloneRaw(state), layoutHash: 'a'.repeat(64) }],
-      ['schema', { ...cloneRaw(state), schemaVersion: 2 }],
+      ['schema', { ...cloneRaw(state), schemaVersion: 1 }],
       ['playSpeed', { ...cloneRaw(state), playSpeed: 3 }],
       ['negative tick', { ...cloneRaw(state), gameTick: -1 }],
       ['non-finite tick', { ...cloneRaw(state), gameTick: Number.NaN }],
@@ -151,7 +151,7 @@ describe('snapshot validation', () => {
       sourcePortId: 'out',
       targetNodeId: a.id,
       targetPortId: 'in',
-      itemId: 'iron_plate',
+      itemId: '*',
     });
     forged.nextId += 1;
     const cycleResult = validateGameStateSnapshot(forged, world);
@@ -216,9 +216,27 @@ describe('snapshot validation', () => {
     wrongRecipe.buildingNodes[smelterId].recipeId = 'circuit_board';
     expect(validateGameStateSnapshot(cloneRaw(wrongRecipe), world).ok).toBe(false);
 
-    const badStorage = cloneGameState(state);
-    badStorage.buildingNodes[drillId].selectedItemId = 'iron_ore';
-    expect(validateGameStateSnapshot(cloneRaw(badStorage), world).ok).toBe(false);
+    const badStorage = cloneRaw(state);
+    (badStorage.buildingNodes[drillId] as unknown as Record<string, unknown>).selectedItemId = 'iron_ore';
+    expect(validateGameStateSnapshot(badStorage, world).ok).toBe(false);
+
+    const legacyStorageNumber = cloneRaw(state);
+    const storageKey = Object.keys(legacyStorageNumber.buildingNodes).find(
+      (id) => legacyStorageNumber.buildingNodes[id].definitionId === 'storage',
+    ) as string;
+    legacyStorageNumber.buildingNodes[storageKey].sharedStorage = 50 as unknown as Record<string, number>;
+    expect(validateGameStateSnapshot(legacyStorageNumber, world).ok).toBe(false);
+
+    const mixedStorage = cloneRaw(state);
+    mixedStorage.buildingNodes[storageKey].sharedStorage = { iron_plate: 50, iron_ore: 25 };
+    const mixedResult = validateGameStateSnapshot(mixedStorage, world);
+    expect(mixedResult.ok).toBe(true);
+    if (mixedResult.ok) {
+      expect(mixedResult.state.buildingNodes[storageKey].sharedStorage).toEqual({ iron_plate: 50, iron_ore: 25 });
+    }
+    const overCapacity = cloneRaw(state);
+    overCapacity.buildingNodes[storageKey].sharedStorage = { iron_plate: 600, iron_ore: 401 };
+    expect(validateGameStateSnapshot(overCapacity, world).ok).toBe(false);
 
     const badGrid = cloneGameState(state);
     badGrid.buildingNodes[drillId].position = { x: 5, y: 0 };

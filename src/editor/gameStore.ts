@@ -12,17 +12,15 @@ import {
   addConnection,
   applyMiningBinding,
   applyRecipeChange,
-  applyStorageItemChange,
   deleteBuildingsAndConnections,
   getDeleteConflict,
   getMiningBindingConflict,
   getRecipeChangeConflict,
-  getStorageItemChangeConflict,
   moveBuilding,
   setBuildingEnabled as setBuildingEnabledCommand,
   setPlaySpeed as setPlaySpeedCommand,
 } from '../domain/commands';
-import { getItemDef, getRecipeDef, itemName, getBuildingDef } from '../domain/registry';
+import { getRecipeDef, getBuildingDef } from '../domain/registry';
 import { isBuildingNode, isResourceZoneId } from '../domain/ports';
 import { snapPosition } from '../domain/state';
 import { advanceSimulation } from '../simulation/engine';
@@ -50,7 +48,6 @@ export interface ToastItem {
 export type PendingAction =
   | { type: 'delete'; nodeIds: string[]; edgeIds: string[] }
   | { type: 'recipe'; buildingId: string; recipeId: string }
-  | { type: 'storage'; buildingId: string; itemId: string }
   | { type: 'mining_binding'; drillId: string; zoneId: string };
 
 export interface PendingConfirm {
@@ -59,8 +56,14 @@ export interface PendingConfirm {
 }
 
 export interface PickerState {
-  kind: 'recipe' | 'storage';
+  kind: 'recipe';
   buildingId: string;
+}
+
+export interface NodeContextMenuState {
+  nodeId: string;
+  x: number;
+  y: number;
 }
 
 export interface ToastPayload {
@@ -102,6 +105,8 @@ export interface GameStore {
   selectedNodeIds: string[];
   selectedEdgeIds: string[];
   picker: PickerState | null;
+  contextMenu: NodeContextMenuState | null;
+  inspectorNodeId: string | null;
   statsOpen: boolean;
   accountMenuOpen: boolean;
   toasts: ToastItem[];
@@ -147,7 +152,6 @@ export interface GameStore {
     targetPortId: string;
   }) => void;
   requestRecipeChange: (buildingId: string, recipeId: string) => void;
-  requestStorageItemChange: (buildingId: string, itemId: string) => void;
   requestDeleteSelection: () => void;
   requestDeleteNode: (nodeId: string) => void;
   confirmPending: () => void;
@@ -158,8 +162,11 @@ export interface GameStore {
   tick: () => void;
 
   openRecipePicker: (buildingId: string) => void;
-  openStoragePicker: (buildingId: string) => void;
   closePicker: () => void;
+  openContextMenu: (nodeId: string, x: number, y: number) => void;
+  closeContextMenu: () => void;
+  openInspector: (nodeId: string) => void;
+  closeInspector: () => void;
   toggleStats: () => void;
   setStatsOpen: (open: boolean) => void;
   toggleAccountMenu: () => void;
@@ -188,6 +195,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   selectedNodeIds: [],
   selectedEdgeIds: [],
   picker: null,
+  contextMenu: null,
+  inspectorNodeId: null,
   statsOpen: false,
   accountMenuOpen: false,
   toasts: [],
@@ -216,6 +225,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedNodeIds: [],
       selectedEdgeIds: [],
       picker: null,
+      contextMenu: null,
+      inspectorNodeId: null,
       statsOpen: false,
       accountMenuOpen: false,
       toasts: [],
@@ -246,6 +257,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedNodeIds: [],
       selectedEdgeIds: [],
       picker: null,
+      contextMenu: null,
+      inspectorNodeId: null,
       pendingConfirm: null,
       pendingCloudConflict: null,
       saveStatus: initialSaveStatus(save),
@@ -269,6 +282,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedNodeIds: [],
       selectedEdgeIds: [],
       picker: null,
+      contextMenu: null,
+      inspectorNodeId: null,
       statsOpen: false,
       accountMenuOpen: false,
       toasts: [],
@@ -329,11 +344,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selectedNodeIds: [],
       selectedEdgeIds: [],
       picker: null,
+      inspectorNodeId: null,
     }));
   },
 
   setBuildTool: (tool) => {
-    set({ buildTool: tool, accountMenuOpen: false });
+    set({ buildTool: tool, accountMenuOpen: false, contextMenu: null });
   },
 
   placeBuilding: (type, position) => {
@@ -361,6 +377,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ),
       selectedNodeIds: [building.id],
       selectedEdgeIds: [],
+      inspectorNodeId: null,
+      contextMenu: null,
       ...dirtyPatch(state),
     }));
     return building.id;
@@ -464,50 +482,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (recipe) get().pushToast('已设置配方：' + recipe.name, 'success');
   },
 
-  requestStorageItemChange: (buildingId, itemId) => {
-    const { world, gameState } = get();
-    if (!world || !gameState) return;
-    const building = gameState.buildingNodes[buildingId];
-    if (!building || building.definitionId !== 'storage') return;
-    if (building.selectedItemId === itemId) {
-      set({ picker: null });
-      return;
-    }
-    if (!getItemDef(itemId)) {
-      get().pushToast('未知物料', 'error');
-      set({ picker: null });
-      return;
-    }
-    let conflict: ChangeConflict | null;
-    try {
-      conflict = getStorageItemChangeConflict(world, gameState, buildingId, itemId);
-    } catch (error) {
-      get().pushToast(error instanceof Error ? error.message : '无法更换物料', 'error');
-      set({ picker: null });
-      return;
-    }
-    if (conflict) {
-      set({
-        picker: null,
-        pendingConfirm: {
-          conflict,
-          action: { type: 'storage', buildingId, itemId },
-        },
-      });
-      return;
-    }
-    const nextState = applyStorageItemChange(gameState, buildingId, itemId);
-    set((state) => ({
-      gameState: nextState,
-      flowEdges: buildFlowEdges(nextState, []),
-      selectedEdgeIds: [],
-      picker: null,
-      pendingConfirm: null,
-      ...dirtyPatch(state),
-    }));
-    get().pushToast('仓库物料已设为：' + itemName(itemId), 'success');
-  },
-
   requestDeleteSelection: () => {
     const { world, gameState, selectedNodeIds, selectedEdgeIds } = get();
     if (!world || !gameState) return;
@@ -524,6 +498,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         action: { type: 'delete', nodeIds: buildingIds, edgeIds: [...selectedEdgeIds] },
       },
       picker: null,
+      contextMenu: null,
     });
   },
 
@@ -542,6 +517,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         action: { type: 'delete', nodeIds: [nodeId], edgeIds: [] },
       },
       picker: null,
+      contextMenu: null,
     });
   },
 
@@ -568,6 +544,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
         selectedNodeIds: [],
         selectedEdgeIds: [],
         pendingConfirm: null,
+        contextMenu: null,
+        inspectorNodeId:
+          state.inspectorNodeId &&
+          (isResourceZoneId(world, state.inspectorNodeId) ||
+            nextState.buildingNodes[state.inspectorNodeId] !== undefined)
+            ? state.inspectorNodeId
+            : null,
         ...dirtyPatch(state),
       }));
       get().pushToast(
@@ -583,9 +566,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       nextState = applyRecipeChange(gameState, action.buildingId, action.recipeId);
       const recipe = getRecipeDef(action.recipeId);
       toastMessage = '已更换配方为：' + (recipe?.name ?? action.recipeId);
-    } else if (action.type === 'storage') {
-      nextState = applyStorageItemChange(gameState, action.buildingId, action.itemId);
-      toastMessage = '仓库物料已设为：' + itemName(action.itemId);
     } else {
       nextState = applyMiningBinding(world, gameState, action.drillId, action.zoneId);
       toastMessage = '已更换矿区绑定';
@@ -645,17 +625,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!building) return;
     const def = getBuildingDef(building.definitionId);
     if (!def.recipeBuildingType) return;
-    set({ picker: { kind: 'recipe', buildingId }, accountMenuOpen: false });
-  },
-
-  openStoragePicker: (buildingId) => {
-    const building = get().gameState?.buildingNodes[buildingId];
-    if (!building || building.definitionId !== 'storage') return;
-    set({ picker: { kind: 'storage', buildingId }, accountMenuOpen: false });
+    set({ picker: { kind: 'recipe', buildingId }, accountMenuOpen: false, contextMenu: null });
   },
 
   closePicker: () => {
     set({ picker: null });
+  },
+
+  openContextMenu: (nodeId, x, y) => {
+    set({ contextMenu: { nodeId, x, y }, picker: null, accountMenuOpen: false });
+  },
+
+  closeContextMenu: () => {
+    set({ contextMenu: null });
+  },
+
+  openInspector: (nodeId) => {
+    get().selectOnlyNode(nodeId);
+    set({ inspectorNodeId: nodeId, contextMenu: null, picker: null, accountMenuOpen: false });
+  },
+
+  closeInspector: () => {
+    set({ inspectorNodeId: null });
   },
 
   toggleStats: () => {

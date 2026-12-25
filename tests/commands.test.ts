@@ -4,12 +4,10 @@ import {
   addConnection,
   applyMiningBinding,
   applyRecipeChange,
-  applyStorageItemChange,
   deleteBuildingsAndConnections,
   getDeleteConflict,
   getMiningBindingConflict,
   getRecipeChangeConflict,
-  getStorageItemChangeConflict,
   moveBuilding,
   removeConnections,
   setBuildingEnabled,
@@ -95,31 +93,31 @@ describe('editing commands', () => {
     expect(applyRecipeChange(state, smelter.id, 'copper_plate').buildingNodes[smelter.id].recipeId).toBe('copper_plate');
   });
 
-  it('reports and applies storage item changes with discarded stock and connections', () => {
+  it('keeps mixed warehouse stock and lists every item when deleting it', () => {
     const world = makeWorld();
     let state = initial(world);
     const storage = addStorage(world, state, 'iron_ore', { x: 0, y: 0 });
     state = storage.state;
-    const storage2 = addStorage(world, state, 'iron_ore', { x: 300, y: 0 });
+    const storage2 = addStorage(world, state, 'copper_ore', { x: 300, y: 0 });
     state = storage2.state;
     const outgoing = connect(world, state, storage.id, 'out', storage2.id, 'in');
     state = outgoing.state;
     state = cloneGameState(state);
-    state.buildingNodes[storage.id].sharedStorage = 25;
+    state.buildingNodes[storage.id].sharedStorage = { iron_ore: 25, copper_ore: 9 };
 
-    expect(getStorageItemChangeConflict(world, state, storage.id, 'iron_ore')).toBeNull();
-    const conflict = getStorageItemChangeConflict(world, state, storage.id, 'copper_ore');
-    expect(conflict?.kind).toBe('storage');
+    const conflict = getDeleteConflict(world, state, [storage.id], []);
+    expect(conflict?.discardedInventory).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ itemId: 'iron_ore', qty: 25 }),
+        expect.objectContaining({ itemId: 'copper_ore', qty: 9 }),
+      ]),
+    );
     expect(conflict?.connectionIds).toEqual([outgoing.edgeId]);
-    expect(conflict?.discardedInventory).toEqual([
-      expect.objectContaining({ itemId: 'iron_ore', qty: 25 }),
-    ]);
 
-    const next = applyStorageItemChange(state, storage.id, 'copper_ore');
-    expect(next.buildingNodes[storage.id].selectedItemId).toBe('copper_ore');
-    expect(next.buildingNodes[storage.id].sharedStorage).toBe(0);
+    const next = deleteBuildingsAndConnections(world, state, [storage.id], []);
+    expect(next.buildingNodes[storage.id]).toBeUndefined();
     expect(next.connections).toHaveLength(0);
-    expect(state.buildingNodes[storage.id].sharedStorage).toBe(25);
+    expect(state.buildingNodes[storage.id].sharedStorage).toEqual({ iron_ore: 25, copper_ore: 9 });
   });
 
   it('changes mining binding, preserving compatible output or clearing incompatible stock', () => {
@@ -176,7 +174,7 @@ describe('editing commands', () => {
     state = edge.state;
     state = cloneGameState(state);
     state.buildingNodes[drill.id].outputBuffers = { iron_ore: 4 };
-    state.buildingNodes[storage.id].sharedStorage = 7;
+    state.buildingNodes[storage.id].sharedStorage = { iron_ore: 7, copper_ore: 3 };
     state.rollingStats.buildingOutput[drill.id] = [0, 1, 2];
     state.rollingStats.edgeTransfers[edge.edgeId] = [0, 1];
 

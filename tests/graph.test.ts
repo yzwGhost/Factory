@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addConnection, applyRecipeChange, applyStorageItemChange } from '../src/domain/commands';
+import { addConnection, applyRecipeChange } from '../src/domain/commands';
 import { hasDirectedCycle, validateConnection, validateConnectionGraph } from '../src/domain/graph';
 import {
   addBuildingAt,
@@ -173,14 +173,34 @@ describe('connection rules', () => {
     expect(validateConnectionGraph(world, twoBindings).some((issue) => issue.code === 'DRILL_ALREADY_BOUND')).toBe(true);
   });
 
-  it('supports recipe and storage type changes after validation', () => {
+  it('supports recipe changes and generic warehouse ports with mixed items', () => {
     const world = makeWorld();
     let state = initial(world);
     const smelter = addRecipeBuilding(world, state, 'smelter', 'iron_plate', { x: 0, y: 0 });
     state = applyRecipeChange(smelter.state, smelter.id, 'copper_plate');
     expect(state.buildingNodes[smelter.id].recipeId).toBe('copper_plate');
-    const storage = addStorage(world, state, 'copper_plate', { x: 300, y: 0 });
-    state = applyStorageItemChange(storage.state, storage.id, 'iron_plate');
-    expect(state.buildingNodes[storage.id].selectedItemId).toBe('iron_plate');
+    const storage = addStorage(world, state, 'iron_plate', { x: 300, y: 0 });
+    state = storage.state;
+    // Warehouse -> specific recipe input adopts the target item type.
+    const feed = addConnection(world, state, {
+      sourceNodeId: storage.id,
+      sourcePortId: 'out',
+      targetNodeId: smelter.id,
+      targetPortId: 'in:copper_ore',
+    });
+    expect(feed.ok).toBe(true);
+    if (feed.ok) expect(feed.connection.itemId).toBe('copper_ore');
+    // Two independent input ports on the same smelter accept separate pipes.
+    state = connect(world, state, storage.id, 'out:2', smelter.id, 'in:copper_ore:2').state;
+    // Generic warehouse -> warehouse carries mixed items ('*').
+    const storage2 = addStorage(world, state, 'copper_plate', { x: 600, y: 0 });
+    const mixed = addConnection(world, storage2.state, {
+      sourceNodeId: storage.id,
+      sourcePortId: 'out:3',
+      targetNodeId: storage2.id,
+      targetPortId: 'in:3',
+    });
+    expect(mixed.ok).toBe(true);
+    if (mixed.ok) expect(mixed.connection.itemId).toBe('*');
   });
 });

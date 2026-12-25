@@ -366,12 +366,12 @@ describe('unique permanent world and cloud saves', () => {
     expect(first.body.world.worldId).toBe(second.body.world.worldId);
     expect(first.body.world.layoutHash).toBe(second.body.world.layoutHash);
     expect(first.body.world.resourceZoneNodes).toHaveLength(23);
-    expect(first.body.world.generatorVersion).toBe('v1-aggregated');
+    expect(first.body.world.generatorVersion).toBe('v2-grouped-belt');
     expect(first.body.save.revision).toBe(0);
     expect(first.body.save.lastSavedAt).toBeNull();
     expect(first.body.autoSaveIntervalSeconds).toBe(120);
     expect(first.body.snapshot).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       worldId: first.body.world.worldId,
       layoutHash: first.body.world.layoutHash,
       gameTick: 0,

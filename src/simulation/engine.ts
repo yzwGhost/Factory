@@ -1,17 +1,17 @@
 import {
   ALL_ITEMS,
   getBuildingDef,
-  getItemDef,
-  getRecipeDef,
-  itemName,
 } from '../domain/registry';
 import {
-  getBoundZoneId,
   getNodePorts,
-  getResourceZone,
   isResourceZoneId,
+  type PortDef,
 } from '../domain/ports';
-import { cloneGameState, getRecipeForBuilding } from '../domain/state';
+import {
+  cloneGameState,
+  getRecipeForBuilding,
+  getStorageUsed,
+} from '../domain/state';
 import {
   FIXED_UNITS_PER_ITEM,
   ROLLING_WINDOW_TICKS,
@@ -72,47 +72,38 @@ function pushWindow(history: number[] | undefined, value: number): number[] {
   return [...previous, value];
 }
 
-function getBuildingOutputSupply(building: BuildingNode, itemId: string, portId: string): number {
-  if (building.definitionId === 'storage') {
-    if (portId !== 'out' || building.selectedItemId !== itemId) return 0;
-    return building.sharedStorage ?? 0;
-  }
-  return building.outputBuffers[itemId] ?? 0;
+function sourcePoolKey(nodeId: string, itemId: string): string {
+  return nodeId + '|' + itemId;
 }
 
-function getTargetInputCapacity(
-  building: BuildingNode,
-  itemId: string,
-  portId: string,
-): number {
-  if (!building.enabled) return 0;
-  if (building.definitionId === 'storage') {
-    if (portId !== 'in' || building.selectedItemId !== itemId) return 0;
-    const capacity = getBuildingDef('storage').storageCapacity ?? 0;
-    return Math.max(0, capacity - (building.sharedStorage ?? 0));
-  }
-  if (building.definitionId === 'smelter' || building.definitionId === 'assembler') {
-    const recipe = getRecipeForBuilding(building);
-    if (!recipe) return 0;
-    const input = recipe.inputs.find((entry) => entry.itemId === itemId);
-    if (!input || portId !== 'in:' + itemId) return 0;
-    return Math.max(
-      0,
-      getBuildingDef(building.definitionId).inputBufferCapacity - (building.inputBuffers[itemId] ?? 0),
-    );
-  }
-  return 0;
+interface TransferOpportunity {
+  edgeId: string;
+  itemId: string;
+  sourceNodeId: string;
+  targetNodeId: string;
+  targetBudgetKey: string;
+  sourcePoolKey: string;
+  score: number;
 }
 
-function isOrdinaryTransportConnection(world: WorldDefinition, connection: Connection): boolean {
-  if (isResourceZoneId(world, connection.sourceNodeId)) return false;
-  return true;
+function edgeHistoryScore(state: GameState, edgeId: string): number {
+  return (state.rollingStats.edgeTransfers[edgeId] ?? []).reduce((sum, value) => sum + value, 0);
+}
+
+function rotateRank(keys: readonly string[], cursor: number): Map<string, number> {
+  const start = keys.length > 0 ? cursor % keys.length : 0;
+  const rank = new Map<string, number>();
+  keys.forEach((key, index) => {
+    rank.set(key, (index - start + keys.length) % keys.length);
+  });
+  return rank;
 }
 
 /**
  * Executes exactly one fixed 1-second tick.
- * Phases follow the design: snapshot tick-start buffers -> mining allocation ->
- * global transfer plan -> atomic commit -> processing batches -> statistics.
+ * Phases: snapshot tick-start buffers -> mining allocation -> global transfer plan ->
+ * atomic commit -> processing batches -> statistics.
+ * Warehouse storage is mixed; generic pipes pull the item demanded by their target.
  */
 export function stepSimulation(world: WorldDefinition, state: GameState): GameState {
   const next = cloneGameState(state);
@@ -133,9 +124,7 @@ export function stepSimulation(world: WorldDefinition, state: GameState): GameSt
   };
 
   // -------------------------------------------------------------------------
-  // Phase 2: mining allocation. Resource zones are shared numeric pools; each
-  // drill uses a fixed-point accumulator (1/60 item units) so fractional rates
-  // never vanish to floating point rounding.
+  // Phase 2: mining allocation (resource zone budget shared by bound drills).
   // -------------------------------------------------------------------------
   const bindingByDrill = new Map<string, Connection>();
   const drillsByZone = new Map<string, string[]>();
@@ -172,8 +161,7 @@ export function stepSimulation(world: WorldDefinition, state: GameState): GameSt
           : 0;
       demandCaps.push(Math.max(0, Math.min(maxUnits, bufferLimit)));
     }
-    const budgetUnits = zone.maxRatePerMinute;
-    const grants = allocateFairUnits(budgetUnits, demandCaps, state.fairnessCursor);
+    const grants = allocateFairUnits(zone.maxRatePerMinute, demandCaps, state.fairnessCursor);
     for (let i = 0; i < drillIds.length; i++) {
       const drillId = drillIds[i];
       const grant = grants[i];
@@ -195,157 +183,254 @@ export function stepSimulation(world: WorldDefinition, state: GameState): GameSt
   }
 
   // -------------------------------------------------------------------------
-  // Phase 3: plan ordinary transfers once using tick-start output stock and
-  // tick-start free input capacity. New mining output cannot cross an edge in
-  // this tick; processing output is committed later and can move next tick.
+  // Phase 3: global ordinary transfer plan using tick-start stock/capacity.
+  // Source supply is pooled by (building, item) so multiple independent ports
+  // share one output buffer without double-spending. Target demand is pooled by
+  // (building, item) for recipe inputs and by building for mixed warehouses.
   // -------------------------------------------------------------------------
-  interface SourcePortSupply {
-    nodeId: string;
-    portId: string;
-    itemId: string;
-    available: number;
-  }
-  const sourceSupplyByKey = new Map<string, SourcePortSupply>();
   const buildingIds = Object.keys(state.buildingNodes).sort();
+  const portsByNode = new Map<string, PortDef[]>();
+  const sourceSupply = new Map<string, number>();
   for (const buildingId of buildingIds) {
     const building = state.buildingNodes[buildingId];
-    if (!building || !building.enabled) continue;
-    const outputPorts = getNodePorts(world, state, buildingId).filter(
-      (port) => port.direction === 'source',
-    );
-    for (const port of outputPorts) {
-      const available = getBuildingOutputSupply(building, port.itemId, port.id);
-      if (available <= 0) continue;
-      sourceSupplyByKey.set(buildingId + '|' + port.id, {
-        nodeId: buildingId,
-        portId: port.id,
-        itemId: port.itemId,
-        available,
-      });
+    if (!building) continue;
+    const ports = getNodePorts(world, state, buildingId);
+    portsByNode.set(buildingId, ports);
+    if (!building.enabled) continue;
+    if (building.definitionId === 'storage') {
+      for (const [itemId, qty] of Object.entries(building.sharedStorage ?? {})) {
+        if (qty > 0) sourceSupply.set(sourcePoolKey(buildingId, itemId), qty);
+      }
+    } else {
+      for (const port of ports) {
+        if (port.direction !== 'source' || port.generic || port.itemId === '*') continue;
+        const available = building.outputBuffers[port.itemId] ?? 0;
+        if (available > 0) sourceSupply.set(sourcePoolKey(buildingId, port.itemId), available);
+      }
     }
   }
 
   const targetRemaining = new Map<string, number>();
-  const groups = new Map<string, { supply: SourcePortSupply; connections: Connection[] }>();
+  const opportunities: TransferOpportunity[] = [];
+
   for (const connection of state.connections) {
-    if (!isOrdinaryTransportConnection(world, connection)) continue;
+    if (isResourceZoneId(world, connection.sourceNodeId)) continue;
     const sourceBuilding = state.buildingNodes[connection.sourceNodeId];
     const targetBuilding = state.buildingNodes[connection.targetNodeId];
     if (!sourceBuilding || !targetBuilding) continue;
     if (!sourceBuilding.enabled || !targetBuilding.enabled) continue;
     if (targetBuilding.definitionId === 'mining_drill') continue;
-    const sourceKey = connection.sourceNodeId + '|' + connection.sourcePortId;
-    const supply = sourceSupplyByKey.get(sourceKey);
-    if (!supply || supply.itemId !== connection.itemId) continue;
-    const targetKey = connection.targetNodeId + '|' + connection.targetPortId;
-    if (!targetRemaining.has(targetKey)) {
-      targetRemaining.set(
-        targetKey,
-        getTargetInputCapacity(targetBuilding, connection.itemId, connection.targetPortId),
-      );
+
+    const sourcePorts = portsByNode.get(sourceBuilding.id) ?? [];
+    const targetPorts = portsByNode.get(targetBuilding.id) ?? [];
+    const sourcePort = sourcePorts.find(
+      (port) => port.id === connection.sourcePortId && port.direction === 'source',
+    );
+    const targetPort = targetPorts.find(
+      (port) => port.id === connection.targetPortId && port.direction === 'target',
+    );
+    if (!sourcePort || !targetPort) continue;
+
+    const candidateItems: string[] = [];
+    if (connection.itemId === '*') {
+      if (!sourcePort.generic || !targetPort.generic) continue;
+      const prefix = sourceBuilding.id + '|';
+      for (const [key, qty] of sourceSupply) {
+        if (qty > 0 && key.startsWith(prefix)) candidateItems.push(key.slice(prefix.length));
+      }
+    } else {
+      if (sourcePort.generic && targetPort.generic) continue;
+      if (!sourcePort.generic && sourcePort.itemId === '*') continue;
+      if (targetPort.itemId === '*' && !targetPort.generic) continue;
+      if (!sourcePort.generic && sourcePort.itemId !== connection.itemId) continue;
+      if (!targetPort.generic && targetPort.itemId !== connection.itemId) continue;
+      candidateItems.push(connection.itemId);
     }
-    if ((targetRemaining.get(targetKey) ?? 0) <= 0) continue;
-    let group = groups.get(sourceKey);
-    if (!group) {
-      group = { supply, connections: [] };
-      groups.set(sourceKey, group);
+
+    const edgeScore = edgeHistoryScore(state, connection.id);
+    for (const itemId of candidateItems) {
+      if (!itemId || itemId === '*') continue;
+      const poolKey = sourcePoolKey(sourceBuilding.id, itemId);
+      if ((sourceSupply.get(poolKey) ?? 0) <= 0) continue;
+
+      let budgetKey: string;
+      if (targetBuilding.definitionId === 'storage') {
+        if (!targetPort.generic) continue;
+        budgetKey = 'storage:' + targetBuilding.id;
+        if (!targetRemaining.has(budgetKey)) {
+          const capacity = getBuildingDef('storage').storageCapacity ?? 0;
+          targetRemaining.set(budgetKey, Math.max(0, capacity - getStorageUsed(targetBuilding)));
+        }
+      } else {
+        if (!targetPort.generic && targetPort.itemId !== itemId) continue;
+        const recipe = getRecipeForBuilding(targetBuilding);
+        if (!recipe || !recipe.inputs.some((input) => input.itemId === itemId)) continue;
+        budgetKey = 'input:' + targetBuilding.id + ':' + itemId;
+        if (!targetRemaining.has(budgetKey)) {
+          const capacity = getBuildingDef(targetBuilding.definitionId).inputBufferCapacity;
+          targetRemaining.set(
+            budgetKey,
+            Math.max(0, capacity - (targetBuilding.inputBuffers[itemId] ?? 0)),
+          );
+        }
+      }
+      if ((targetRemaining.get(budgetKey) ?? 0) <= 0) continue;
+
+      opportunities.push({
+        edgeId: connection.id,
+        itemId,
+        sourceNodeId: sourceBuilding.id,
+        targetNodeId: targetBuilding.id,
+        targetBudgetKey: budgetKey,
+        sourcePoolKey: poolKey,
+        score: edgeScore,
+      });
     }
-    group.connections.push(connection);
+  }
+
+  const groups = new Map<string, TransferOpportunity[]>();
+  for (const opportunity of opportunities) {
+    const list = groups.get(opportunity.sourcePoolKey);
+    if (list) list.push(opportunity);
+    else groups.set(opportunity.sourcePoolKey, [opportunity]);
   }
 
   const cursor = state.fairnessCursor >>> 0;
-  const edgeScore = (edge: Connection): number =>
-    (state.rollingStats.edgeTransfers[edge.id] ?? []).reduce((sum, value) => sum + value, 0);
-
-  // Sources and edges with less recent throughput go first. That historical
-  // tie-breaker prevents periodic remainder events (e.g. one item every two
-  // ticks) from permanently aligning with a rotating cursor and starving a branch.
-  const sourceEntries = [...groups.entries()].map(([key, group]) => ({
-    key,
-    group,
-    score: group.connections.reduce((sum, edge) => sum + edgeScore(edge), 0),
-  }));
-  const sourceCount = sourceEntries.length;
-  const sourceStart = sourceCount > 0 ? cursor % sourceCount : 0;
-  const baseSourceOrder = [...sourceEntries].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const rotatedSourceRank = new Map<string, number>();
-  baseSourceOrder.forEach((entry, index) => {
-    rotatedSourceRank.set(entry.key, (index - sourceStart + sourceCount) % sourceCount);
+  const groupEntries = [...groups.entries()].map(([key, ops]) => {
+    const uniqueEdges = new Set(ops.map((op) => op.edgeId));
+    let score = 0;
+    for (const edgeId of uniqueEdges) score += edgeHistoryScore(state, edgeId);
+    return { key, ops, score };
   });
-  sourceEntries.sort((a, b) => {
+  const baseGroupKeys = groupEntries
+    .map((entry) => entry.key)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const groupRank = rotateRank(baseGroupKeys, cursor);
+  groupEntries.sort((a, b) => {
     if (a.score !== b.score) return a.score - b.score;
-    return (rotatedSourceRank.get(a.key) ?? 0) - (rotatedSourceRank.get(b.key) ?? 0);
+    return (groupRank.get(a.key) ?? 0) - (groupRank.get(b.key) ?? 0);
   });
-  const transfersByEdge = new Map<string, number>();
 
-  for (const sourceEntry of sourceEntries) {
-    const group = sourceEntry.group;
-    const baseEdges = [...group.connections].sort((a, b) =>
-      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-    );
-    if (baseEdges.length === 0) continue;
-    const edgeStart = cursor % baseEdges.length;
-    const rotatedEdgeRank = new Map<string, number>();
-    baseEdges.forEach((edge, index) => {
-      rotatedEdgeRank.set(edge.id, (index - edgeStart + baseEdges.length) % baseEdges.length);
-    });
-    const edges = [...group.connections].sort((a, b) => {
-      const scoreDiff = edgeScore(a) - edgeScore(b);
-      if (scoreDiff !== 0) return scoreDiff;
-      return (rotatedEdgeRank.get(a.id) ?? 0) - (rotatedEdgeRank.get(b.id) ?? 0);
-    });
-    const caps: number[] = [];
-    for (const edge of edges) {
-      const targetKey = edge.targetNodeId + '|' + edge.targetPortId;
-      caps.push(targetRemaining.get(targetKey) ?? 0);
+  const transferPlan: Array<{
+    edgeId: string;
+    itemId: string;
+    sourceNodeId: string;
+    targetNodeId: string;
+    amount: number;
+  }> = [];
+
+  for (const entry of groupEntries) {
+    const supply = sourceSupply.get(entry.key) ?? 0;
+    if (supply <= 0) continue;
+
+    // Pool opportunities by shared target budget so multiple ports feeding the
+    // same target input buffer or mixed warehouse cannot oversell its capacity.
+    const bucketMap = new Map<string, TransferOpportunity[]>();
+    for (const op of entry.ops) {
+      const list = bucketMap.get(op.targetBudgetKey);
+      if (list) list.push(op);
+      else bucketMap.set(op.targetBudgetKey, [op]);
     }
-    const allocations = allocateFairUnits(group.supply.available, caps, cursor);
-    for (let i = 0; i < edges.length; i++) {
-      const amount = allocations[i];
-      if (amount <= 0) continue;
-      const edge = edges[i];
-      const targetKey = edge.targetNodeId + '|' + edge.targetPortId;
-      targetRemaining.set(targetKey, (targetRemaining.get(targetKey) ?? 0) - amount);
-      transfersByEdge.set(edge.id, amount);
+    const bucketEntries = [...bucketMap.entries()].map(([budgetKey, ops]) => {
+      let score = 0;
+      const edges = new Set<string>();
+      for (const op of ops) {
+        if (!edges.has(op.edgeId)) {
+          edges.add(op.edgeId);
+          score += edgeHistoryScore(state, op.edgeId);
+        }
+      }
+      return { budgetKey, ops, score };
+    });
+    const baseBucketKeys = bucketEntries
+      .map((bucket) => bucket.budgetKey)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const bucketRank = rotateRank(baseBucketKeys, cursor);
+    bucketEntries.sort((a, b) => {
+      if (a.score !== b.score) return a.score - b.score;
+      return (bucketRank.get(a.budgetKey) ?? 0) - (bucketRank.get(b.budgetKey) ?? 0);
+    });
+    const bucketCaps = bucketEntries.map((bucket) => targetRemaining.get(bucket.budgetKey) ?? 0);
+    const bucketAllocations = allocateFairUnits(supply, bucketCaps, cursor);
+
+    for (let i = 0; i < bucketEntries.length; i++) {
+      const bucketAlloc = bucketAllocations[i];
+      if (bucketAlloc <= 0) continue;
+      const bucket = bucketEntries[i];
+      const baseOpKeys = bucket.ops
+        .map((op) => op.edgeId + '|' + op.itemId)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const opRank = rotateRank(baseOpKeys, cursor);
+      const orderedOps = [...bucket.ops].sort((a, b) => {
+        if (a.score !== b.score) return a.score - b.score;
+        return (
+          (opRank.get(a.edgeId + '|' + a.itemId) ?? 0) -
+          (opRank.get(b.edgeId + '|' + b.itemId) ?? 0)
+        );
+      });
+      const opCaps = orderedOps.map(() => bucketAlloc);
+      const opAllocations = allocateFairUnits(bucketAlloc, opCaps, cursor);
+      let bucketUsed = 0;
+      for (let j = 0; j < orderedOps.length; j++) {
+        const amount = opAllocations[j];
+        if (amount <= 0) continue;
+        const op = orderedOps[j];
+        bucketUsed += amount;
+        transferPlan.push({
+          edgeId: op.edgeId,
+          itemId: op.itemId,
+          sourceNodeId: op.sourceNodeId,
+          targetNodeId: op.targetNodeId,
+          amount,
+        });
+      }
+      targetRemaining.set(
+        bucket.budgetKey,
+        (targetRemaining.get(bucket.budgetKey) ?? 0) - bucketUsed,
+      );
     }
   }
 
   // -------------------------------------------------------------------------
-  // Phase 4: atomic commit of the transfer plan on the cloned state.
+  // Phase 4: atomic commit of the planned transfers on the cloned state.
   // -------------------------------------------------------------------------
-  for (const connection of state.connections) {
-    const amount = transfersByEdge.get(connection.id) ?? 0;
-    if (amount <= 0) continue;
-    const source = next.buildingNodes[connection.sourceNodeId];
-    const target = next.buildingNodes[connection.targetNodeId];
+  for (const transfer of transferPlan) {
+    if (transfer.amount <= 0) continue;
+    const source = next.buildingNodes[transfer.sourceNodeId];
+    const target = next.buildingNodes[transfer.targetNodeId];
     if (!source || !target) continue;
     if (source.definitionId === 'storage') {
-      source.sharedStorage = (source.sharedStorage ?? 0) - amount;
+      const stock = source.sharedStorage ?? {};
+      const remaining = (stock[transfer.itemId] ?? 0) - transfer.amount;
+      if (remaining > 0) stock[transfer.itemId] = remaining;
+      else delete stock[transfer.itemId];
+      source.sharedStorage = stock;
     } else {
-      source.outputBuffers[connection.itemId] =
-        (source.outputBuffers[connection.itemId] ?? 0) - amount;
+      source.outputBuffers[transfer.itemId] =
+        (source.outputBuffers[transfer.itemId] ?? 0) - transfer.amount;
     }
     if (target.definitionId === 'storage') {
-      target.sharedStorage = (target.sharedStorage ?? 0) + amount;
+      const stock = target.sharedStorage ?? {};
+      stock[transfer.itemId] = (stock[transfer.itemId] ?? 0) + transfer.amount;
+      target.sharedStorage = stock;
     } else {
-      target.inputBuffers[connection.itemId] =
-        (target.inputBuffers[connection.itemId] ?? 0) + amount;
+      target.inputBuffers[transfer.itemId] =
+        (target.inputBuffers[transfer.itemId] ?? 0) + transfer.amount;
     }
-    addEdgeTransfer(connection.id, amount);
+    addEdgeTransfer(transfer.edgeId, transfer.amount);
   }
 
   // -------------------------------------------------------------------------
-  // Phase 5: smelting / assembling batches. Inputs are deducted at start and
-  // output space is reserved before the batch begins.
+  // Phase 5: smelting / assembling batches with upfront input deduction and
+  // reserved output space.
   // -------------------------------------------------------------------------
   for (const buildingId of Object.keys(next.buildingNodes).sort()) {
-    const building = next.buildingNodes[buildingId];
+    const building: BuildingNode = next.buildingNodes[buildingId];
     if (!building.enabled) continue;
     if (building.definitionId !== 'smelter' && building.definitionId !== 'assembler') continue;
     const def = getBuildingDef(building.definitionId);
     const recipe = getRecipeForBuilding(building);
     if (!recipe) continue;
-    const outputCapacity = def.outputBufferCapacity;
 
     if (building.batch) {
       building.batch.progressTicks += 1;
@@ -377,7 +462,7 @@ export function stepSimulation(world: WorldDefinition, state: GameState): GameSt
         (building.outputBuffers[output.itemId] ?? 0) +
           (building.reservedOutput[output.itemId] ?? 0) +
           output.qty <=
-        outputCapacity,
+        def.outputBufferCapacity,
     );
     if (!hasInputs || !hasOutputSpace) continue;
 
@@ -409,7 +494,7 @@ export function stepSimulation(world: WorldDefinition, state: GameState): GameSt
   }
 
   // -------------------------------------------------------------------------
-  // Phase 6: rolling 60-tick statistics and deterministic tick metadata.
+  // Phase 6: rolling 60-tick statistics and deterministic metadata.
   // -------------------------------------------------------------------------
   for (const item of ALL_ITEMS) {
     next.rollingStats.itemProduction[item.id] = pushWindow(
@@ -452,17 +537,4 @@ export function simulateTicks(world: WorldDefinition, state: GameState, ticks: n
   let current = state;
   for (let i = 0; i < ticks; i++) current = stepSimulation(world, current);
   return current;
-}
-
-export function describeItem(itemId: string): string {
-  return getRecipeDef(itemId)?.name ?? getItemDef(itemId)?.name ?? itemName(itemId);
-}
-
-export function describeRecipeName(recipeId: string | undefined): string {
-  return getRecipeDef(recipeId)?.name ?? '未选配方';
-}
-
-export function getResourceZoneForDrill(world: WorldDefinition, state: GameState, drillId: string) {
-  const zoneId = getBoundZoneId(world, state, drillId);
-  return zoneId ? getResourceZone(world, zoneId) : undefined;
 }

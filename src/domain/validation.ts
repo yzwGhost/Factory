@@ -21,6 +21,7 @@ import {
   isRecord,
 } from './validationUtils';
 import {
+  GENERATOR_VERSION,
   GRID_SIZE,
   SCHEMA_VERSION,
   type BatchState,
@@ -104,7 +105,7 @@ function validateWorld(world: WorldDefinition): void {
   }
   assert(depositTotal === totalVirtualDeposits(), '虚拟矿脉总数不符合 V1 规则');
   assert(verifyLayoutHash(world), '地图布局哈希校验失败');
-  assert(world.generatorVersion === 'v1-aggregated', '不支持的地图生成器版本');
+  assert(world.generatorVersion === GENERATOR_VERSION, '不支持的地图生成器版本');
 }
 
 export type SnapshotValidationResult =
@@ -159,18 +160,13 @@ function parseBuilding(raw: unknown, key: string): BuildingNode {
   }
 
   const recipeId = readOptionalString(raw, 'recipeId', path);
-  const selectedItemId = readOptionalString(raw, 'selectedItemId', path);
+  assert(raw.selectedItemId === undefined, path + '.selectedItemId 已移除；仓库现在支持混合存储');
 
   let recipe: RecipeDef | undefined;
   if (recipeId !== undefined) {
     assert(def.recipeBuildingType, path + ' 不支持配方');
     recipe = getRecipeDef(recipeId);
     assert(!!recipe && recipe.buildingType === def.recipeBuildingType, path + '.recipeId 无效');
-  }
-  if (definitionId === 'storage') {
-    if (selectedItemId !== undefined) assert(ITEMS_BY_ID.has(selectedItemId), path + '.selectedItemId 未知物品');
-  } else {
-    assert(selectedItemId === undefined, path + '.selectedItemId 只能用于仓库');
   }
 
   const allowedInputs = recipe ? new Set(recipe.inputs.map((i) => i.itemId)) : null;
@@ -193,12 +189,20 @@ function parseBuilding(raw: unknown, key: string): BuildingNode {
     assert(Object.keys(reservedOutput).length === 0, path + '.reservedOutput 应在未选配方时为空');
   }
 
-  let sharedStorage: number | undefined;
+  let sharedStorage: Record<string, number> | undefined;
   if (definitionId === 'storage') {
-    assert(raw.sharedStorage === undefined || (typeof raw.sharedStorage === 'number' && Number.isSafeInteger(raw.sharedStorage)), path + '.sharedStorage 必须是非负整数');
-    sharedStorage = typeof raw.sharedStorage === 'number' ? raw.sharedStorage : 0;
-    assert(sharedStorage >= 0 && sharedStorage <= (def.storageCapacity ?? 0), path + '.sharedStorage 超出仓库容量');
-    if (!selectedItemId) assert(sharedStorage === 0, path + '.sharedStorage 在未选物料时必须为 0');
+    const rawStorage = raw.sharedStorage === undefined ? {} : raw.sharedStorage;
+    assert(isRecord(rawStorage), path + '.sharedStorage 必须是物品数量对象');
+    const storage: Record<string, number> = {};
+    let totalStored = 0;
+    for (const [itemId, value] of Object.entries(rawStorage)) {
+      assert(ITEMS_BY_ID.has(itemId), path + '.sharedStorage 包含未知物品 ' + itemId);
+      assert(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0, path + '.sharedStorage.' + itemId + ' 必须是非负整数');
+      storage[itemId] = value;
+      totalStored += value;
+    }
+    assert(totalStored <= (def.storageCapacity ?? 0), path + '.sharedStorage 超出仓库总容量');
+    sharedStorage = storage;
   } else {
     assert(raw.sharedStorage === undefined, path + '.sharedStorage 只能用于仓库');
   }
@@ -243,7 +247,6 @@ function parseBuilding(raw: unknown, key: string): BuildingNode {
     reservedOutput,
   };
   if (recipeId !== undefined) normalized.recipeId = recipeId;
-  if (selectedItemId !== undefined) normalized.selectedItemId = selectedItemId;
   if (sharedStorage !== undefined) normalized.sharedStorage = sharedStorage;
   if (batch) normalized.batch = batch;
   return normalized;
@@ -270,7 +273,7 @@ function parseConnections(raw: unknown): Connection[] {
       targetPortId: readRequiredString(entry, 'targetPortId', path),
       itemId: readRequiredString(entry, 'itemId', path),
     };
-    assert(ITEMS_BY_ID.has(connection.itemId), path + '.itemId 未知物品');
+    assert(connection.itemId === '*' || ITEMS_BY_ID.has(connection.itemId), path + '.itemId 未知物品');
     connections.push(connection);
   }
   return connections;

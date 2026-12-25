@@ -1,6 +1,6 @@
 import { generateWorldDefinition } from '../src/domain/world';
 import { createInitialGameState } from '../src/domain/state';
-import { addBuilding, addConnection, applyRecipeChange, applyStorageItemChange } from '../src/domain/commands';
+import { addBuilding, addConnection, applyRecipeChange } from '../src/domain/commands';
 import type { BuildingType, GameState, Vec2, WorldDefinition } from '../src/domain/types';
 
 export const TEST_SEED = 'node-factory-test-seed-001';
@@ -55,11 +55,12 @@ export function addRecipeBuilding(
 export function addStorage(
   world: WorldDefinition,
   state: GameState,
-  itemId: string,
+  _itemId: string,
   position: Vec2,
 ): { state: GameState; id: string } {
+  // Warehouses are mixed storage now; the legacy item hint parameter is ignored.
   const added = addBuildingAt(world, state, 'storage', position);
-  return { state: applyStorageItemChange(added.state, added.id, itemId), id: added.id };
+  return { state: added.state, id: added.id };
 }
 
 export function zoneId(itemId: string, zoneIndex = 0): string {

@@ -31,6 +31,9 @@ export function useKeyboardShortcuts(disabled: boolean): void {
         if (state.pendingConfirm) {
           event.preventDefault();
           state.cancelPending();
+        } else if (state.contextMenu) {
+          event.preventDefault();
+          state.closeContextMenu();
         } else if (state.picker) {
           event.preventDefault();
           state.closePicker();
@@ -43,6 +46,9 @@ export function useKeyboardShortcuts(disabled: boolean): void {
         } else if (state.accountMenuOpen) {
           event.preventDefault();
           state.closeAccountMenu();
+        } else if (state.inspectorNodeId) {
+          event.preventDefault();
+          state.closeInspector();
         } else if (state.selectedNodeIds.length > 0 || state.selectedEdgeIds.length > 0) {
           event.preventDefault();
           state.clearSelection();
@@ -51,7 +57,7 @@ export function useKeyboardShortcuts(disabled: boolean): void {
       }
 
       if (isTypingTarget(event.target)) return;
-      if (state.pendingConfirm || state.picker || state.accountMenuOpen) return;
+      if (state.pendingConfirm || state.picker || state.accountMenuOpen || state.contextMenu) return;
 
       const building = SHORTCUT_BUILDING[event.key];
       if (building) {

@@ -45,18 +45,64 @@ export const FactoryEdge = memo(function FactoryEdge({
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 12,
-    offset: 22,
+    borderRadius: 16,
+    offset: 24,
   });
 
-  const stroke = dimmed ? '#46525c' : highlighted ? '#adc6d7' : '#70899b';
-  const style: CSSProperties = {
-    stroke,
-    strokeWidth: highlighted ? 2.2 : 1.7,
-    opacity: dimmed ? 0.68 : 0.95,
-    strokeDasharray: flowing ? '7 5' : undefined,
-    animation: flowing ? 'factory-flow-dash 1.1s linear infinite' : undefined,
-    filter: highlighted ? 'drop-shadow(0 0 3px rgba(136, 168, 196, 0.35))' : undefined,
+  const itemId = data?.itemId;
+  const isMixedPipe = itemId === '*';
+  const flowColor = isMixedPipe ? '#c6e3d1' : '#a9d0e8';
+  const flowDuration =
+    Math.max(0.42, Math.min(1.4, 150 / Math.max(rate.perMinute, 1))) + 's';
+  const pipeOpacity = dimmed ? 0.42 : 1;
+
+  const casingStyle: CSSProperties = {
+    stroke: '#090c0e',
+    strokeWidth: 15,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    opacity: pipeOpacity,
+  };
+  const rimStyle: CSSProperties = {
+    stroke: highlighted ? '#86a6bb' : '#586d7a',
+    strokeWidth: 11,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    opacity: pipeOpacity,
+  };
+  const bodyStyle: CSSProperties = {
+    stroke: highlighted ? '#3b4c57' : '#2d3a43',
+    strokeWidth: 8,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    opacity: pipeOpacity,
+  };
+  const channelStyle: CSSProperties = {
+    stroke: '#0d1418',
+    strokeWidth: 4.6,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    opacity: pipeOpacity,
+  };
+  const idleLayerStyle: CSSProperties = {
+    stroke: highlighted ? '#4c6474' : '#334650',
+    strokeWidth: 2.2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    opacity: dimmed ? 0.4 : 0.85,
+  };
+  const flowStyle: CSSProperties = {
+    stroke: flowColor,
+    strokeWidth: 3.2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    strokeDasharray: '2 12',
+    animation: 'factory-pipe-flow ' + flowDuration + ' linear infinite',
+    filter: 'drop-shadow(0 0 3px ' + flowColor + '88)',
+  };
+  const interactionStyle: CSSProperties = {
+    stroke: 'transparent',
+    strokeWidth: 12,
   };
 
   const showLabel = hovered || isEdgeSelected;
@@ -66,21 +112,49 @@ export const FactoryEdge = memo(function FactoryEdge({
       : rate.perMinute.toFixed(1) +
         '/min' +
         (rate.observedSeconds < 60 ? ' · 观察 ' + rate.observedSeconds + 's' : '');
-  const itemId = data?.itemId;
+  const edgeTitle = itemId ? (isMixedPipe ? '混合物料' : itemName(itemId)) + ' · 管道实际吞吐量' : '管道实际吞吐量';
 
   return (
     <>
       <g
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={'factory-edge' + (highlighted ? ' is-highlighted' : '') + (dimmed ? ' is-dimmed' : '')}
+        className={
+          'factory-edge factory-pipe' +
+          (highlighted ? ' is-highlighted' : '') +
+          (dimmed ? ' is-dimmed' : '') +
+          (flowing ? ' is-flowing' : '')
+        }
+        data-flowing={flowing ? 'true' : 'false'}
+        data-edge-id={id}
       >
+        <BaseEdge id={id + '-casing'} path={edgePath} style={casingStyle} interactionWidth={0} />
+        <BaseEdge id={id + '-rim'} path={edgePath} style={rimStyle} interactionWidth={0} />
+        <BaseEdge id={id + '-body'} path={edgePath} style={bodyStyle} interactionWidth={0} />
+        <BaseEdge id={id + '-channel'} path={edgePath} style={channelStyle} interactionWidth={0} />
+        {flowing ? (
+          <BaseEdge
+            id={id + '-flow'}
+            path={edgePath}
+            style={flowStyle}
+            interactionWidth={0}
+            className="pipe-flow-layer"
+          />
+        ) : (
+          <BaseEdge
+            id={id + '-idle'}
+            path={edgePath}
+            style={idleLayerStyle}
+            interactionWidth={0}
+            className="pipe-idle-layer"
+          />
+        )}
         <BaseEdge
-          id={id}
+          id={id + '-interaction'}
           path={edgePath}
+          style={interactionStyle}
+          interactionWidth={28}
           markerEnd={markerEnd}
-          style={style}
-          interactionWidth={22}
         />
       </g>
       {showLabel ? (
@@ -91,9 +165,10 @@ export const FactoryEdge = memo(function FactoryEdge({
               transform: 'translate(-50%, -50%) translate(' + labelX + 'px,' + labelY + 'px)',
               pointerEvents: 'none',
             }}
-            title={itemId ? itemName(itemId) + ' · 最近实际吞吐量' : '最近实际吞吐量'}
+            title={edgeTitle}
           >
             {label}
+            {isMixedPipe ? <span className="edge-label__mixed">混合</span> : null}
           </div>
         </EdgeLabelRenderer>
       ) : null}

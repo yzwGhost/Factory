@@ -3,11 +3,16 @@
  * All persisted values are plain JSON-safe data; no timers, DOM objects or class instances.
  */
 
-export const SCHEMA_VERSION = 1 as const;
-export const GENERATOR_VERSION = 'v1-aggregated' as const;
+export const SCHEMA_VERSION = 2 as const;
+export const GENERATOR_VERSION = 'v2-grouped-belt' as const;
 export const GRID_SIZE = 20;
 export const INDUSTRY_BUFFER_CAPACITY = 60;
 export const STORAGE_CAPACITY = 1000;
+export const RECIPE_INPUT_PORTS_PER_ITEM = 2;
+export const RECIPE_OUTPUT_PORTS_PER_ITEM = 2;
+export const DRILL_OUTPUT_PORTS = 2;
+export const STORAGE_INPUT_PORTS = 4;
+export const STORAGE_OUTPUT_PORTS = 4;
 export const MINING_RATE_PER_MINUTE = 30;
 export const ROLLING_WINDOW_TICKS = 60;
 export const FIXED_UNITS_PER_ITEM = 60;
@@ -105,10 +110,10 @@ export interface BuildingNode {
   definitionId: BuildingType;
   position: Vec2;
   recipeId?: string;
-  selectedItemId?: string;
   inputBuffers: Record<string, number>;
   outputBuffers: Record<string, number>;
-  sharedStorage?: number;
+  /** Mixed warehouse stock, itemId -> quantity. Only present on storage buildings. */
+  sharedStorage?: Record<string, number>;
   reservedOutput: Record<string, number>;
   batch?: BatchState;
   /** Fixed-point remainder in 1/60 item units. */
@@ -177,7 +182,7 @@ export interface RemovedConnectionsSummary {
 }
 
 export interface ChangeConflict {
-  kind: 'recipe' | 'storage' | 'mining_binding' | 'delete';
+  kind: 'recipe' | 'mining_binding' | 'delete';
   title: string;
   message: string;
   lines: string[];

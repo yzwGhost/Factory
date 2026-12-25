@@ -5,7 +5,7 @@ import {
   simulateTicks,
   stepSimulation,
 } from '../src/simulation/engine';
-import { cloneGameState } from '../src/domain/state';
+import { cloneGameState, getStorageUsed } from '../src/domain/state';
 import {
   addBuildingAt,
   addRecipeBuilding,
@@ -60,8 +60,13 @@ function assertInventoryBounds(world: WorldDefinition, state: GameState): void {
       expect((building.outputBuffers[itemId] ?? 0) + reserved).toBeLessThanOrEqual(60);
     }
     if (building.definitionId === 'storage') {
-      expect(building.sharedStorage ?? 0).toBeGreaterThanOrEqual(0);
-      expect(building.sharedStorage ?? 0).toBeLessThanOrEqual(1000);
+      let total = 0;
+      for (const qty of Object.values(building.sharedStorage ?? {})) {
+        expect(qty).toBeGreaterThanOrEqual(0);
+        expect(Number.isInteger(qty)).toBe(true);
+        total += qty;
+      }
+      expect(total).toBeLessThanOrEqual(1000);
     }
     expect(building.extractionRemainder).toBeGreaterThanOrEqual(0);
     expect(building.extractionRemainder).toBeLessThan(60);
@@ -198,8 +203,8 @@ describe('logistics simulation', () => {
     state = connect(world, storage2.state, drill.id, 'out', storage1.id, 'in').state;
     state = connect(world, state, drill.id, 'out', storage2.id, 'in').state;
     state = simulateTicks(world, state, 22);
-    const a = state.buildingNodes[storage1.id].sharedStorage ?? 0;
-    const b = state.buildingNodes[storage2.id].sharedStorage ?? 0;
+    const a = state.buildingNodes[storage1.id].sharedStorage?.iron_ore ?? 0;
+    const b = state.buildingNodes[storage2.id].sharedStorage?.iron_ore ?? 0;
     expect(a + b).toBe(10);
     expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
     expect(a).toBeGreaterThan(0);
@@ -246,9 +251,9 @@ describe('logistics simulation', () => {
     state = connect(world, storage.state, drill.id, 'out', storage.id, 'in').state;
     state = cloneGameState(state);
     state.buildingNodes[drill.id].outputBuffers = { iron_ore: 5 };
-    state.buildingNodes[storage.id].sharedStorage = 999;
+    state.buildingNodes[storage.id].sharedStorage = { iron_ore: 999 };
     const next = stepSimulation(world, state);
-    expect(next.buildingNodes[storage.id].sharedStorage).toBe(1000);
+    expect(next.buildingNodes[storage.id].sharedStorage?.iron_ore).toBe(1000);
     const edge = next.connections.find((c) => c.targetNodeId === storage.id)!;
     expect(next.rollingStats.edgeTransfers[edge.id].at(-1)).toBe(1);
     assertInventoryBounds(world, next);
@@ -349,7 +354,7 @@ describe('processing simulation', () => {
     const producedInLastMinute = sumHistory(rolling);
     expect(producedInLastMinute).toBeGreaterThanOrEqual(56);
     expect(producedInLastMinute).toBeLessThanOrEqual(60);
-    const stored = finalState.buildingNodes[storage.id].sharedStorage ?? 0;
+    const stored = finalState.buildingNodes[storage.id].sharedStorage?.iron_plate ?? 0;
     expect(stored).toBeGreaterThan(100);
     const rate = (producedInLastMinute / rolling.length) * 60;
     expect(rate).toBeGreaterThan(55);
@@ -382,5 +387,148 @@ describe('processing simulation', () => {
     expect(state2.rollingStats.itemProduction).toEqual(state1.rollingStats.itemProduction);
     expect(state2.buildingNodes[added.id]).toEqual(state1.buildingNodes[added.id]);
     expect(state2.gameTick).toBe(10);
+  });
+});
+
+describe('multiple independent ports and mixed warehouses', () => {
+  it('stores multiple ore types in one warehouse and lets a generic pipe pull only the downstream demand', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const ironDrill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = connect(world, ironDrill.state, zoneId('iron_ore'), 'out', ironDrill.id, 'in').state;
+    const copperDrill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 200 });
+    state = connect(world, copperDrill.state, zoneId('copper_ore'), 'out', copperDrill.id, 'in').state;
+    const warehouse = addStorage(world, state, 'iron_ore', { x: 300, y: 100 });
+    state = warehouse.state;
+    // Use two separate independent input ports of the same warehouse.
+    state = connect(world, state, ironDrill.id, 'out', warehouse.id, 'in').state;
+    state = connect(world, state, copperDrill.id, 'out', warehouse.id, 'in:2').state;
+
+    state = simulateTicks(world, state, 20);
+    const stored = state.buildingNodes[warehouse.id].sharedStorage ?? {};
+    expect(stored.iron_ore).toBeGreaterThan(0);
+    expect(stored.copper_ore).toBeGreaterThan(0);
+    expect(getStorageUsed(state.buildingNodes[warehouse.id])).toBe((stored.iron_ore ?? 0) + (stored.copper_ore ?? 0));
+
+    const copperSmelter = addRecipeBuilding(world, state, 'smelter', 'copper_plate', { x: 600, y: 200 });
+    state = copperSmelter.state;
+    const productWarehouse = addStorage(world, state, 'copper_plate', { x: 900, y: 200 });
+    state = productWarehouse.state;
+    // Generic warehouse output -> specific copper input: carried item is copper_ore.
+    const genericEdge = connect(world, state, warehouse.id, 'out', copperSmelter.id, 'in:copper_ore');
+    state = genericEdge.state;
+    const edge = state.connections.find(
+      (connection) => connection.sourceNodeId === warehouse.id && connection.targetNodeId === copperSmelter.id,
+    );
+    expect(edge?.itemId).toBe('copper_ore');
+    state = connect(world, state, copperSmelter.id, 'out:copper_plate', productWarehouse.id, 'in').state;
+
+    const beforeIron = state.buildingNodes[warehouse.id].sharedStorage?.iron_ore ?? 0;
+    state = simulateTicks(world, state, 20);
+    // The iron drill keeps adding ore; the copper smelter must not consume iron_ore.
+    expect(state.buildingNodes[warehouse.id].sharedStorage?.iron_ore ?? 0).toBeGreaterThanOrEqual(beforeIron);
+    expect(state.buildingNodes[productWarehouse.id].sharedStorage?.copper_plate ?? 0).toBeGreaterThan(0);
+    expect(sumHistory(state.rollingStats.itemProduction.copper_plate)).toBeGreaterThan(0);
+  });
+
+  it('allows two upstream pipes on independent input ports and two downstream pipes on independent output ports', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const drillA = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = connect(world, drillA.state, zoneId('iron_ore'), 'out', drillA.id, 'in').state;
+    const drillB = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 200 });
+    state = connect(world, drillB.state, zoneId('iron_ore'), 'out', drillB.id, 'in').state;
+    const smelter = addRecipeBuilding(world, state, 'smelter', 'iron_plate', { x: 300, y: 100 });
+    state = smelter.state;
+    // Smelter has two independent iron_ore inputs: in:iron_ore and in:iron_ore:2.
+    state = connect(world, state, drillA.id, 'out', smelter.id, 'in:iron_ore').state;
+    state = connect(world, state, drillB.id, 'out', smelter.id, 'in:iron_ore:2').state;
+    const storeA = addStorage(world, state, 'iron_plate', { x: 600, y: 0 });
+    state = storeA.state;
+    const storeB = addStorage(world, state, 'iron_plate', { x: 600, y: 200 });
+    state = storeB.state;
+    // Smelter has two independent output ports: out:iron_plate and out:iron_plate:2.
+    state = connect(world, state, smelter.id, 'out:iron_plate', storeA.id, 'in').state;
+    state = connect(world, state, smelter.id, 'out:iron_plate:2', storeB.id, 'in').state;
+    expect(state.connections).toHaveLength(6);
+
+    state = simulateTicks(world, state, 40);
+    const a = state.buildingNodes[storeA.id].sharedStorage?.iron_plate ?? 0;
+    const b = state.buildingNodes[storeB.id].sharedStorage?.iron_plate ?? 0;
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBeGreaterThan(0);
+    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+    assertInventoryBounds(world, state);
+  });
+
+  it('shares one output stock across two independent output ports without duplicating items', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const drill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = connect(world, drill.state, zoneId('iron_ore'), 'out', drill.id, 'in').state;
+    const storeA = addStorage(world, state, 'iron_ore', { x: 300, y: 0 });
+    state = storeA.state;
+    const storeB = addStorage(world, state, 'iron_ore', { x: 300, y: 200 });
+    state = storeB.state;
+    state = connect(world, state, drill.id, 'out', storeA.id, 'in').state;
+    state = connect(world, state, drill.id, 'out:2', storeB.id, 'in').state;
+    state = cloneGameState(state);
+    state.buildingNodes[drill.id].outputBuffers = { iron_ore: 1 };
+    state.buildingNodes[drill.id].extractionRemainder = 0;
+    const next = stepSimulation(world, state);
+    const a = next.buildingNodes[storeA.id].sharedStorage?.iron_ore ?? 0;
+    const b = next.buildingNodes[storeB.id].sharedStorage?.iron_ore ?? 0;
+    expect(a + b).toBe(1);
+    expect(next.buildingNodes[drill.id].outputBuffers.iron_ore ?? 0).toBe(0);
+    assertInventoryBounds(world, next);
+  });
+
+  it('shares the mixed warehouse total capacity across different items and input ports', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const sourceIron = addStorage(world, state, 'iron_ore', { x: 0, y: 0 });
+    state = sourceIron.state;
+    const sourceCopper = addStorage(world, state, 'copper_ore', { x: 0, y: 200 });
+    state = sourceCopper.state;
+    const target = addStorage(world, state, 'stone', { x: 300, y: 100 });
+    state = target.state;
+    state = connect(world, state, sourceIron.id, 'out', target.id, 'in').state;
+    state = connect(world, state, sourceCopper.id, 'out', target.id, 'in:2').state;
+    state = cloneGameState(state);
+    state.buildingNodes[sourceIron.id].sharedStorage = { iron_ore: 5 };
+    state.buildingNodes[sourceCopper.id].sharedStorage = { copper_ore: 5 };
+    state.buildingNodes[target.id].sharedStorage = { stone: 998 };
+
+    const next = stepSimulation(world, state);
+    const targetState = next.buildingNodes[target.id];
+    expect(getStorageUsed(targetState)).toBe(1000);
+    const received = next.connections
+      .filter((connection) => connection.targetNodeId === target.id)
+      .reduce((sum, connection) => {
+        const history = next.rollingStats.edgeTransfers[connection.id] ?? [];
+        return sum + (history.at(-1) ?? 0);
+      }, 0);
+    expect(received).toBe(2);
+    assertInventoryBounds(world, next);
+  });
+
+  it('lets a generic warehouse-to-warehouse pipe carry mixed stored items', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const source = addStorage(world, state, 'iron_ore', { x: 0, y: 0 });
+    state = source.state;
+    const target = addStorage(world, state, 'copper_ore', { x: 300, y: 0 });
+    state = target.state;
+    const linked = connect(world, state, source.id, 'out', target.id, 'in');
+    state = cloneGameState(linked.state);
+    const genericConnection = state.connections.find((connection) => connection.id === linked.edgeId);
+    expect(genericConnection?.itemId).toBe('*');
+    state.buildingNodes[source.id].sharedStorage = { iron_ore: 3, copper_ore: 2 };
+
+    const next = stepSimulation(world, state);
+    expect(next.buildingNodes[source.id].sharedStorage ?? {}).toEqual({});
+    expect(next.buildingNodes[target.id].sharedStorage).toEqual({ iron_ore: 3, copper_ore: 2 });
+    expect(next.rollingStats.edgeTransfers[linked.edgeId].at(-1)).toBe(5);
+    assertInventoryBounds(world, next);
   });
 });

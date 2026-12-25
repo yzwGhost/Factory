@@ -86,7 +86,7 @@ export function createInitialBuildingNode(
     enabled: true,
   };
   if (def.id === 'storage') {
-    node.sharedStorage = 0;
+    node.sharedStorage = {};
   }
   return node;
 }
@@ -98,6 +98,7 @@ function cloneBuilding(building: BuildingNode): BuildingNode {
     inputBuffers: { ...building.inputBuffers },
     outputBuffers: { ...building.outputBuffers },
     reservedOutput: { ...building.reservedOutput },
+    sharedStorage: building.sharedStorage ? { ...building.sharedStorage } : undefined,
     batch: building.batch ? { ...building.batch } : undefined,
   };
 }
@@ -151,15 +152,25 @@ export function getStorageCapacity(type: BuildingType): number {
   return getBuildingDef(type).storageCapacity ?? 0;
 }
 
+export function getStorageItems(building: BuildingNode): Record<string, number> {
+  return building.definitionId === 'storage' ? (building.sharedStorage ?? {}) : {};
+}
+
+export function getStorageUsed(building: BuildingNode): number {
+  if (building.definitionId !== 'storage') return 0;
+  return Object.values(building.sharedStorage ?? {}).reduce((sum, qty) => sum + qty, 0);
+}
+
+export function getStorageFree(building: BuildingNode): number {
+  if (building.definitionId !== 'storage') return 0;
+  return Math.max(0, getStorageCapacity('storage') - getStorageUsed(building));
+}
+
 export function getBuildingInventoryLines(building: BuildingNode): InventoryLine[] {
   const lines: InventoryLine[] = [];
   if (building.definitionId === 'storage') {
-    if (building.selectedItemId && (building.sharedStorage ?? 0) > 0) {
-      lines.push({
-        itemId: building.selectedItemId,
-        qty: building.sharedStorage ?? 0,
-        capacity: getStorageCapacity(building.definitionId),
-      });
+    for (const [itemId, qty] of Object.entries(building.sharedStorage ?? {})) {
+      if (qty > 0) lines.push({ itemId, qty });
     }
     return lines;
   }

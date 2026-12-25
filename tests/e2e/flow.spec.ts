@@ -66,6 +66,7 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.status-bar')).toContainText('连接 0');
   await expect(page.locator('.resource-node').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.resource-node .asset-fallback')).toHaveCount(0);
+  await expect(page.locator('.resource-region')).toHaveCount(12);
 
   // The account's permanent map is randomly shuffled inside rarity tiers, so pick
   // whichever common ore zone is actually visible in this account's initial view.
@@ -89,19 +90,38 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('body')).not.toContainText('种子');
   await expect(page.locator('body')).not.toContainText('重新开始');
 
+  // Compute a clear construction strip to the right of the enlarged resource belt.
+  const resourceBoxes = await page.locator('.resource-node').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { right: rect.right, bottom: rect.bottom };
+    }),
+  );
+  const maxResourceRight = Math.max(...resourceBoxes.map((box) => box.right));
+  const baseX = Math.min(1040, Math.max(760, Math.round(maxResourceRight + 70)));
+  const lineY = 280;
+
   // Build one mining drill, one smelter and one storage from the toolbar palette.
   const place = async (toolLabel: string, x: number, y: number) => {
     await page.locator('.palette__item').filter({ hasText: toolLabel }).click();
     await page.mouse.click(x, y);
   };
-  await place('采矿机', 520, 280);
+  await place('采矿机', baseX, lineY);
   await expect(page.locator('.building-node[data-building-id="NF-MIN-001"]')).toBeVisible();
-  await expect(page.locator('.inspector__title h2')).toHaveText('采矿机');
+  // Left click / placement does not open the drawer; only the context menu "属性" does.
+  await expect(page.locator('.inspector')).toHaveCount(0);
 
-  await place('冶炼炉', 720, 280);
+  await place('冶炼炉', baseX + 160, lineY);
   await expect(page.locator('.building-node[data-building-id="NF-SML-002"]')).toBeVisible();
+  await expect(page.locator('.inspector')).toHaveCount(0);
+
+  const smelterNode = page.locator('.building-node[data-building-id="NF-SML-002"]');
+  await smelterNode.click({ button: 'right' });
+  await expect(page.locator('.context-menu')).toBeVisible();
+  await expect(page.locator('.context-menu__item')).toHaveCount(2);
+  await page.locator('.context-menu__item[data-action="inspect"]').click();
+  await expect(page.locator('.context-menu')).toHaveCount(0);
   await expect(page.locator('.inspector__title h2')).toHaveText('冶炼炉');
-  // Choose the iron plate recipe from the recipe picker.
   await expect(page.locator('.recipe-button')).toContainText('选择配方');
   await page.locator('.recipe-button').click();
   await expect(page.locator('.picker')).toBeVisible();
@@ -109,28 +129,24 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.picker')).toHaveCount(0);
   await expect(page.locator('.recipe-button')).toContainText(chosenRecipe.recipeName);
   await expect(page.locator('.toast--success')).toContainText('已设置配方：' + chosenRecipe.recipeName);
+  await page.locator('.inspector__close').click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
 
-  await place('仓库', 940, 280);
+  await place('仓库', baseX + 320, lineY);
   await expect(page.locator('.building-node[data-building-id="NF-STO-003"]')).toBeVisible();
-  await expect(page.locator('.inspector__title h2')).toHaveText('仓库');
-  await page.locator('.recipe-button').click();
-  await expect(page.locator('.item-picker')).toBeVisible();
-  await page.locator('.item-picker input[aria-label="搜索物料"]').fill(chosenRecipe.outputName);
-  await expect(page.locator('.item-card')).toHaveCount(1);
-  await page.locator('.item-card').filter({ hasText: chosenRecipe.outputName }).click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
   await expect(page.locator('.item-picker')).toHaveCount(0);
-  await expect(page.locator('.recipe-button')).toContainText(chosenRecipe.outputName);
-  await expect(page.locator('.toast--success').last()).toContainText('仓库物料已设为：' + chosenRecipe.outputName);
+  await expect(page.locator('body')).not.toContainText('选择存储物料');
 
   // Leave build mode, then connect 矿区 -> 采矿机 -> 冶炼炉 -> 仓库.
   await page.keyboard.press('Escape');
   await expect(page.locator('.build-hint')).toHaveCount(0);
-  const resourceOut = page.locator('.resource-node[data-node-id="' + chosenZoneId + '"] .factory-handle--out');
-  const drillIn = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--in');
-  const drillOut = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--out');
-  const smelterIn = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--in');
-  const smelterOut = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--out');
-  const storageIn = page.locator('.building-node[data-building-id="NF-STO-003"] .factory-handle--in');
+  const resourceOut = page.locator('.resource-node[data-node-id="' + chosenZoneId + '"] .factory-handle--out').first();
+  const drillIn = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--in').first();
+  const drillOut = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--out').first();
+  const smelterIn = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--in').first();
+  const smelterOut = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--out').first();
+  const storageIn = page.locator('.building-node[data-building-id="NF-STO-003"] .factory-handle--in').first();
 
   await dragHandle(page, resourceOut, drillIn);
   await expect(page.locator('.react-flow__edge')).toHaveCount(1);
@@ -146,6 +162,7 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.status-bar')).toContainText('2×');
   await expect(page.locator('.building-node[data-building-id="NF-SML-002"].is-working')).toBeAttached({ timeout: 6_000 });
   await expect(page.locator('.building-node[data-building-id="NF-SML-002"] .building-sprite.is-working')).toBeAttached({ timeout: 6_000 });
+  await expect(page.locator('.factory-edge[data-flowing="true"]').first()).toBeAttached({ timeout: 8_000 });
   await expect(page.locator('.building-node[data-building-id="NF-STO-003"] .building-sprite')).toHaveCount(0);
   await expect(page.locator('.building-node[data-building-id="NF-STO-003"] .building-asset')).toHaveCount(1);
 
@@ -163,6 +180,7 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   // Pause, save manually, and verify cloud sync status.
   await page.locator('.top-bar .segmented').first().locator('button').filter({ hasText: '暂停' }).click();
   await expect(page.locator('.status-bar')).toContainText('模拟已暂停');
+  await expect(page.locator('.factory-edge[data-flowing="true"]')).toHaveCount(0);
   await expect(page.locator('.cloud-status')).toContainText('待同步');
   await page.locator('.tool-button').filter({ hasText: '保存' }).click();
   await expect(page.locator('.cloud-status')).toContainText('云端已同步', { timeout: 10_000 });
@@ -178,10 +196,24 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.status-bar')).toContainText('模拟已暂停');
   await expect(page.locator('.cloud-status')).toContainText('云端已同步');
 
-  // Delete requires confirmation; cancel must change nothing.
-  await page.locator('.building-node[data-building-id="NF-STO-003"]').click();
+  // Left click only selects; it never opens the property drawer.
+  const storageNode = page.locator('.building-node[data-building-id="NF-STO-003"]');
+  await storageNode.click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
+  // Right-click -> 属性 opens the drawer with mixed warehouse inventory.
+  await storageNode.click({ button: 'right' });
+  await expect(page.locator('.context-menu')).toBeVisible();
+  await page.locator('.context-menu__item[data-action="inspect"]').click();
   await expect(page.locator('.inspector__title h2')).toHaveText('仓库');
-  await page.locator('.footer-button--delete').click();
+  await expect(page.locator('.inspector')).toContainText('混合存储');
+  await expect(page.locator('.inspector')).toContainText('仓储库存');
+  await expect(page.locator('.inspector')).not.toContainText('选择存储物料');
+  await page.locator('.inspector__close').click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
+
+  // Right-click -> 删除 requires confirmation; cancel must change nothing.
+  await storageNode.click({ button: 'right' });
+  await page.locator('.context-menu__item[data-action="delete"]').click();
   await expect(page.locator('.confirm-dialog')).toBeVisible();
   await expect(page.locator('.confirm-dialog')).toContainText('确认拆除');
   await expect(page.locator('.confirm-dialog')).toContainText('移除连接');
@@ -191,7 +223,8 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
 
   // Confirming deletes the storage, its edge and its stock.
-  await page.locator('.footer-button--delete').click();
+  await storageNode.click({ button: 'right' });
+  await page.locator('.context-menu__item[data-action="delete"]').click();
   await expect(page.locator('.confirm-dialog')).toBeVisible();
   await page.locator('.confirm-dialog .button--danger').click();
   await expect(page.locator('.confirm-dialog')).toHaveCount(0);
@@ -202,19 +235,27 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.status-bar')).toContainText('连接 2');
 
   // Invalid duplicate connection is rejected with readable feedback and keeps the graph unchanged.
-  const drillOutAgain = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--out');
-  const smelterInAgain = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--in');
+  const drillOutAgain = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--out').first();
+  const smelterInAgain = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--in').first();
   await dragHandle(page, drillOutAgain, smelterInAgain);
   await expect(page.locator('.toast--warning').last()).toContainText('这条连接已经存在');
   await expect(page.locator('.react-flow__edge')).toHaveCount(2);
 
-  // The resource zone cannot be deleted.
-  await page.locator('.resource-node[data-node-id="' + chosenZoneId + '"]').click();
-  await expect(page.locator('.inspector__title h2')).toContainText(chosenZoneLabel);
+  // Resource zone: left click + Delete cannot remove it; context menu offers only 属性.
+  const resourceNode = page.locator('.resource-node[data-node-id="' + chosenZoneId + '"]');
+  await resourceNode.click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
   await page.keyboard.press('Delete');
   await expect(page.locator('.toast--warning').last()).toContainText('资源矿区永久固定');
   await expect(page.locator('.building-node')).toHaveCount(2);
-  await expect(page.locator('.resource-node[data-node-id="' + chosenZoneId + '"]')).toHaveCount(1);
+  await resourceNode.click({ button: 'right' });
+  await expect(page.locator('.context-menu__item[data-action="inspect"]')).toBeVisible();
+  await expect(page.locator('.context-menu__item[data-action="delete"]')).toHaveCount(0);
+  await expect(page.locator('.context-menu')).toContainText('固定矿区不可删除');
+  await page.locator('.context-menu__item[data-action="inspect"]').click();
+  await expect(page.locator('.inspector__title h2')).toContainText(chosenZoneLabel);
+  await page.locator('.inspector__close').click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
 
   await page.screenshot({ path: 'test-results/e2e-final.png', fullPage: false });
   expect(errors).toEqual([]);
@@ -251,9 +292,15 @@ test('cloud version conflict: export draft, confirm overwrite with CAS and keep 
   await page.locator('.password-modal .button--ghost').click();
   await expect(page.locator('.password-modal')).toHaveCount(0);
 
-  // Create a local unsynced change (a fourth building).
+  // Create a local unsynced change (a fourth building) below the existing line.
+  const resourceRight2 = Math.max(
+    ...(await page.locator('.resource-node').evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().right),
+    )),
+  );
+  const fourthX = Math.min(1380, Math.max(980, Math.round(resourceRight2 + 100)));
   await page.locator('.palette__item').filter({ hasText: '仓库' }).click();
-  await page.mouse.click(1080, 300);
+  await page.mouse.click(fourthX, 560);
   await expect(page.locator('.building-node')).toHaveCount(4);
   await expect(page.locator('.cloud-status')).toContainText('待同步');
 
