@@ -59,6 +59,8 @@ npm run dev
 
 打开 <http://localhost:5173>。使用账号 `ghost6666` 和初始化时设置的密码登录，首次登录会被要求修改为新的强密码，然后自动进入账号永久绑定的唯一工业基地。
 
+`npm run dev` 会同时确保 API（端口取 `.env` 的 `PORT`，默认 8787）和 Vite 前端（5173）可用：如果 5173 已有本项目的 Vite、或 8787 已有本项目的 API，会自动复用已运行的服务而不会因重复启动而退出；两者都就绪后才打印前端地址。Vite 的 `/api` 代理目标也会读取 `.env` 的 `HOST`/`PORT`。浏览器始终请求同源 `http://localhost:5173/api/*`，由 Vite 代理到 API 的 8787 端口。
+
 > 本仓库不包含任何真实初始密码、Turso Token、Kodo AK/SK。`env.example` 只列变量名，复制为 `.env` 后填写；`.env` 已被忽略，不能提交。
 
 本地开发未配置 `TURSO_DATABASE_URL` / Kodo 时，会自动使用：
@@ -153,7 +155,8 @@ server/
   storage/                  本地开发存储与七牛 Kodo 私有快照适配
   services/                 世界初始化、CAS/幂等保存、管理员初始化/恢复
   api/ + app.ts             Hono 路由、CSRF、Origin 校验、安全响应头
-  scripts/                  init-admin / reset-admin
+  scripts/                  init-admin / reset-admin / check-cloud
+scripts/                    dev.ts 单命令开发启动器、build-server.mjs 服务端打包
 tests/                      Vitest 单元/服务端集成测试与 Playwright E2E
 ```
 
