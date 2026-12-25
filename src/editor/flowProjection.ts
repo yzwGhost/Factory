@@ -1,4 +1,4 @@
-import { MarkerType, type Edge, type Node } from '@xyflow/react';
+import type { Edge, Node } from '@xyflow/react';
 import type { GameState, WorldDefinition } from '../domain/types';
 
 export type FactoryNodeData =
@@ -57,11 +57,5 @@ export function buildFlowEdges(
     data: { edgeId: connection.id, itemId: connection.itemId },
     selected: selected.has(connection.id),
     selectable: true,
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      width: 16,
-      height: 16,
-      color: '#70899b',
-    },
   }));
 }
