@@ -325,7 +325,7 @@
 .node-pill {
   position: absolute;
   top: 5px;
-  right: 8px;
+  left: 8px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -354,6 +354,55 @@
 
 .node-pill[data-tone="idle"] {
   background: #8997a2;
+}
+
+.node-reverse-button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(141, 174, 197, 0.3);
+  border-radius: 5px;
+  background: rgba(22, 27, 32, 0.9);
+  color: #9fb6c6;
+  font-size: 0;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+  z-index: 8;
+}
+
+.node-reverse-button svg {
+  display: block;
+}
+
+.factory-node:hover .node-reverse-button,
+.node-reverse-button:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.node-reverse-button:hover {
+  background: #2a3b46;
+  border-color: #8fb3cc;
+  color: #d7e9f4;
+}
+
+.node-reverse-button.is-reversed {
+  border-color: rgba(212, 172, 106, 0.55);
+  color: #d4ac6a;
+}
+
+.node-reverse-button.is-reversed:hover {
+  border-color: #f7e4be;
+  background: #4a3d27;
+  color: #f7e4be;
 }
 
 .resource-node {

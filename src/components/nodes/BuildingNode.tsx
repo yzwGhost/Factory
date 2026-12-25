@@ -64,6 +64,7 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
   const isReversed = useGameStore((state) =>
     state.gameState ? state.gameState.reversedNodeIds.includes(id) : false,
   );
+  const toggleNodeDirection = useGameStore((state) => state.toggleNodeDirection);
   const boundZoneId = useGameStore((state) =>
     state.world && state.gameState ? getBoundZoneId(state.world, state.gameState, id) : undefined,
   );
@@ -113,6 +114,23 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
       title={def.name + ' ' + id + ' · ' + summary + ' · ' + status.label}
     >
       <span className="node-pill" data-tone={status.tone} aria-hidden="true" />
+      <button
+        type="button"
+        className={'node-reverse-button nodrag' + (isReversed ? ' is-reversed' : '')}
+        data-action="reverse"
+        aria-label={isReversed ? '恢复默认方向' : '反转方向'}
+        title={isReversed ? '恢复默认方向' : '反转方向（仅交换左右端口，不改变物流方向）'}
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggleNodeDirection(id);
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+          <path d="M3 3v10l4.5-5L3 3zm10 0v10l-4.5-5L13 3z" fill="currentColor" />
+        </svg>
+      </button>
 
       {inputs.map((port, index) => (
         <Handle

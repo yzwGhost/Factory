@@ -21,6 +21,7 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
   const isReversed = useGameStore((state) =>
     state.gameState ? state.gameState.reversedNodeIds.includes(id) : false,
   );
+  const toggleNodeDirection = useGameStore((state) => state.toggleNodeDirection);
   const zone = world?.resourceZoneNodes.find((entry) => entry.id === id);
   if (!world || !gameState || !zone) return null;
 
@@ -41,6 +42,23 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
       title={displayName + ' · 供应上限 ' + zone.maxRatePerMinute + '/min · ' + status.label}
     >
       <span className="node-pill" data-tone={status.tone} aria-hidden="true" />
+      <button
+        type="button"
+        className={'node-reverse-button nodrag' + (isReversed ? ' is-reversed' : '')}
+        data-action="reverse"
+        aria-label={isReversed ? '恢复默认方向' : '反转方向'}
+        title={isReversed ? '恢复默认方向' : '反转方向'}
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggleNodeDirection(id);
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+          <path d="M3 3v10l4.5-5L3 3zm10 0v10l-4.5-5L13 3z" fill="currentColor" />
+        </svg>
+      </button>
       <div className="node-icon-box">
         <AssetImage
           src={iconUrl}

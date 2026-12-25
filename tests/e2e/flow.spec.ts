@@ -130,7 +130,8 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   const smelterNode = page.locator('.building-node[data-building-id="NF-SML-002"]');
   await smelterNode.click({ button: 'right' });
   await expect(page.locator('.context-menu')).toBeVisible();
-  await expect(page.locator('.context-menu__item')).toHaveCount(3);
+  await expect(page.locator('.context-menu__item')).toHaveCount(2);
+  await expect(page.locator('.context-menu__item[data-action="reverse"]')).toHaveCount(0);
   await page.locator('.context-menu__item[data-action="inspect"]').click();
   await expect(page.locator('.context-menu')).toHaveCount(0);
   await expect(page.locator('.inspector__title h2')).toHaveText('冶炼炉');
@@ -228,12 +229,19 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.toast')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/e2e-production-line.png', fullPage: false });
 
-  // Right-click -> 反转方向 mirrors only this node's ports; existing pipes reroute
-  // and keep running without reconnecting or opening the drawer.
-  await smelterNode.click({ button: 'right' });
-  await page.locator('.context-menu__item[data-action="reverse"]').click();
+  // Hover-only top-right icon -> 反转方向 mirrors only this node's ports;
+  // existing pipes reroute and keep running without reconnecting or opening the drawer.
+  const smelterReverseButton = smelterNode.locator('.node-reverse-button');
+  await page.mouse.move(5, 5);
+  await expect(smelterReverseButton).toHaveCSS('opacity', '0');
+  await expect(smelterReverseButton).toHaveCSS('pointer-events', 'none');
+  await smelterNode.hover();
+  await expect(smelterReverseButton).toHaveCSS('opacity', '1');
+  await smelterReverseButton.click();
   await expect(page.locator('.context-menu')).toHaveCount(0);
   await expect(page.locator('.inspector')).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await expect(smelterReverseButton).toHaveCSS('opacity', '0');
   await expect(smelterNode).toHaveAttribute('data-reversed', 'true');
   const reversedSmelterPorts = await portPlacements('NF-SML-002');
   expect(reversedSmelterPorts).toHaveLength(4);
@@ -323,13 +331,22 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.building-node')).toHaveCount(2);
   await resourceNode.click({ button: 'right' });
   await expect(page.locator('.context-menu__item[data-action="inspect"]')).toBeVisible();
-  await expect(page.locator('.context-menu__item[data-action="reverse"]')).toBeVisible();
+  await expect(page.locator('.context-menu__item[data-action="reverse"]')).toHaveCount(0);
   await expect(page.locator('.context-menu__item[data-action="delete"]')).toHaveCount(0);
   await expect(page.locator('.context-menu')).toContainText('固定矿区不可删除');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.context-menu')).toHaveCount(0);
   // Resource zones expose four output points on all sides, so reversing keeps all four sides.
-  await page.locator('.context-menu__item[data-action="reverse"]').click();
+  const resourceReverseButton = resourceNode.locator('.node-reverse-button');
+  await page.mouse.move(5, 5);
+  await expect(resourceReverseButton).toHaveCSS('opacity', '0');
+  await resourceNode.hover();
+  await expect(resourceReverseButton).toHaveCSS('opacity', '1');
+  await resourceReverseButton.click();
   await expect(page.locator('.inspector')).toHaveCount(0);
   await expect(resourceNode).toHaveAttribute('data-reversed', 'true');
+  await page.mouse.move(5, 5);
+  await expect(resourceReverseButton).toHaveCSS('opacity', '0');
   const reversedResourcePorts = await resourceNode.locator('.factory-handle').evaluateAll((nodes) =>
     nodes.map((node) => ({
       dir: node.getAttribute('data-port-dir') ?? '',
@@ -345,9 +362,11 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.inspector__title h2')).toContainText(chosenZoneLabel);
   await page.locator('.inspector__close').click();
   await expect(page.locator('.inspector')).toHaveCount(0);
-  await resourceNode.click({ button: 'right' });
-  await page.locator('.context-menu__item[data-action="reverse"]').click();
+  await resourceNode.hover();
+  await expect(resourceReverseButton).toHaveCSS('opacity', '1');
+  await resourceReverseButton.click();
   await expect(resourceNode).toHaveAttribute('data-reversed', 'false');
+  await page.mouse.move(5, 5);
   const restoredResourcePorts = await resourceNode.locator('.factory-handle').evaluateAll((nodes) =>
     nodes.map((node) => ({
       dir: node.getAttribute('data-port-dir') ?? '',
