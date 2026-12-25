@@ -208,6 +208,13 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
   await expect(page.locator('.status-bar')).toContainText('连接 3');
   await expect(page.locator('.pipe-direction-arrow')).toHaveCount(0);
+  // Pipe body layers end with flat caps at the port center, so no round cap protrudes past the handle.
+  const pipeCaps = await page
+    .locator('.factory-pipe')
+    .first()
+    .locator('.react-flow__edge-path')
+    .evaluateAll((paths) => paths.slice(0, 4).map((path) => getComputedStyle(path).strokeLinecap));
+  expect(pipeCaps).toEqual(['butt', 'butt', 'butt', 'butt']);
 
   // Switch to 2x and verify production, stats, animation and storage static asset.
   await page.locator('.segmented--speed button').filter({ hasText: '2×' }).click();

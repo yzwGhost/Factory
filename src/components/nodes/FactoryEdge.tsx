@@ -58,35 +58,35 @@ export const FactoryEdge = memo(function FactoryEdge({
   const casingStyle: CSSProperties = {
     stroke: '#090c0e',
     strokeWidth: 15,
-    strokeLinecap: 'round',
+    strokeLinecap: 'butt',
     strokeLinejoin: 'round',
     opacity: pipeOpacity,
   };
   const rimStyle: CSSProperties = {
     stroke: highlighted ? '#86a6bb' : '#586d7a',
     strokeWidth: 11,
-    strokeLinecap: 'round',
+    strokeLinecap: 'butt',
     strokeLinejoin: 'round',
     opacity: pipeOpacity,
   };
   const bodyStyle: CSSProperties = {
     stroke: highlighted ? '#3b4c57' : '#2d3a43',
     strokeWidth: 8,
-    strokeLinecap: 'round',
+    strokeLinecap: 'butt',
     strokeLinejoin: 'round',
     opacity: pipeOpacity,
   };
   const channelStyle: CSSProperties = {
     stroke: '#0d1418',
     strokeWidth: 4.6,
-    strokeLinecap: 'round',
+    strokeLinecap: 'butt',
     strokeLinejoin: 'round',
     opacity: pipeOpacity,
   };
   const idleLayerStyle: CSSProperties = {
     stroke: highlighted ? '#4c6474' : '#334650',
     strokeWidth: 2.2,
-    strokeLinecap: 'round',
+    strokeLinecap: 'butt',
     strokeLinejoin: 'round',
     opacity: dimmed ? 0.4 : 0.85,
   };
