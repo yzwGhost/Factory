@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useGameStore } from '../editor/gameStore';
 import { getBuildingDef } from '../domain/registry';
+import { PanelRight, Trash2 } from 'lucide-react';
+import { Icon } from './Icon';
 import { isResourceZoneId, resourceZoneDisplayName } from '../domain/ports';
 
 export function NodeContextMenu() {
@@ -65,7 +67,7 @@ export function NodeContextMenu() {
         onClick={() => openInspector(menu.nodeId)}
       >
         <span className="context-menu__icon" aria-hidden="true">
-          ≡
+          <Icon icon={PanelRight} size={14} />
         </span>
         属性
       </button>
@@ -81,7 +83,7 @@ export function NodeContextMenu() {
           }}
         >
           <span className="context-menu__icon" aria-hidden="true">
-            ×
+            <Icon icon={Trash2} size={14} />
           </span>
           删除
         </button>

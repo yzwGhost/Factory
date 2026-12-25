@@ -6,7 +6,9 @@ import {
   itemName,
 } from '../domain/registry';
 import type { RecipeDef } from '../domain/types';
+import { Check, Search, X } from 'lucide-react';
 import { ItemGlyph } from './ItemGlyph';
+import { Icon } from './Icon';
 
 function recipeMatches(recipe: RecipeDef, query: string): boolean {
   if (!query) return true;
@@ -73,12 +75,12 @@ export function RecipePicker() {
           title="关闭（Esc）"
           onClick={closePicker}
         >
-          ×
+          <Icon icon={X} size={16} />
         </button>
       </div>
       <div className="search-box">
         <span className="search-box__icon" aria-hidden="true">
-          ⌕
+          <Icon icon={Search} size={15} />
         </span>
         <input
           ref={inputRef}
@@ -105,7 +107,7 @@ export function RecipePicker() {
               inputRef.current?.focus();
             }}
           >
-            ×
+            <Icon icon={X} size={13} />
           </button>
         ) : null}
       </div>
@@ -138,7 +140,7 @@ export function RecipePicker() {
                   <strong>{recipe.name}</strong>
                   {selected ? (
                     <span className="recipe-card__check" aria-label="当前配方">
-                      ✓
+                      <Icon icon={Check} size={14} />
                     </span>
                   ) : null}
                 </span>

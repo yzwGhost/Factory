@@ -424,6 +424,8 @@
 .zoom-control button {
   width: 28px;
   height: 100%;
+  display: grid;
+  place-items: center;
   color: #c6cbd0;
   font-size: 15px;
   line-height: 1;

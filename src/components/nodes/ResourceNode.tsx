@@ -6,7 +6,9 @@ import { getOreIconUrl } from '../../assets/assetMap';
 import { RESOURCE_OUTPUT_PORT_DEFS, resourceZoneDisplayName } from '../../domain/ports';
 import { itemName } from '../../domain/registry';
 import { deriveResourceZoneStatus } from '../../simulation/status';
+import { FlipHorizontal2 } from 'lucide-react';
 import { AssetImage } from '../AssetImage';
+import { Icon } from '../Icon';
 
 const SIDE_POSITION: Record<string, Position> = {
   top: Position.Top,
@@ -55,9 +57,7 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
           toggleNodeDirection(id);
         }}
       >
-        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
-          <path d="M3 3v10l4.5-5L3 3zm10 0v10l-4.5-5L13 3z" fill="currentColor" />
-        </svg>
+        <Icon icon={FlipHorizontal2} size={11} />
       </button>
       <div className="node-icon-box">
         <AssetImage

@@ -6,6 +6,8 @@ import {
   reloadCloudVersion,
 } from '../app/cloudSync';
 import { formatDateTime } from '../app/format';
+import { Download, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Icon } from './Icon';
 
 export function ConflictDialog() {
   const conflict = useGameStore((state) => state.pendingCloudConflict);
@@ -42,7 +44,7 @@ export function ConflictDialog() {
       <div className="modal-card conflict-dialog" role="alertdialog" aria-modal="true" aria-labelledby="conflict-title">
         <div className="modal-card__head">
           <span className="modal-badge modal-badge--blocked" aria-hidden="true">
-            ⚠
+            <Icon icon={TriangleAlert} size={18} />
           </span>
           <div>
             <h2 id="conflict-title">云端版本冲突</h2>
@@ -80,7 +82,7 @@ export function ConflictDialog() {
               disabled={busy !== null}
               onClick={() => exportBackup('draft')}
             >
-              ↧ 导出本地草稿
+              <Icon icon={Download} size={15} /> 导出本地草稿
             </button>
             <button
               type="button"
@@ -88,7 +90,7 @@ export function ConflictDialog() {
               disabled={busy !== null}
               onClick={() => void handleReload()}
             >
-              {busy === 'reload' ? '加载中…' : '↻ 重新加载云端版本'}
+              {busy === 'reload' ? '加载中…' : (<><Icon icon={RefreshCw} size={15} /> 重新加载云端版本</>)}
             </button>
           </div>
           <div className="modal-actions__row">

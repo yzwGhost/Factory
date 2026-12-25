@@ -25,8 +25,20 @@ import {
   getBuildingActualRate,
   getTheoreticalRatesForBuilding,
 } from '../simulation/status';
+import {
+  Boxes,
+  ChevronDown,
+  ChevronUp,
+  CircleDashed,
+  Pause,
+  Play,
+  Trash2,
+  Unplug,
+  X,
+} from 'lucide-react';
 import { AssetImage } from './AssetImage';
 import { ItemGlyph } from './ItemGlyph';
+import { Icon } from './Icon';
 
 function StatusLabel({ tone, label }: { tone: string; label: string }) {
   return (
@@ -121,7 +133,7 @@ function ResourceInspector({ zoneId }: { zoneId: string }) {
           title="关闭"
           onClick={closeInspector}
         >
-          ×
+          <Icon icon={X} size={16} />
         </button>
       </div>
       <div className="panel-scroll">
@@ -304,7 +316,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           title="关闭（不影响生产）"
           onClick={closeInspector}
         >
-          ×
+          <Icon icon={X} size={16} />
         </button>
       </div>
 
@@ -380,7 +392,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
                   {recipe ? (
                     <ItemGlyph itemId={recipe.outputs[0]?.itemId ?? recipe.id} size={30} />
                   ) : (
-                    '◌'
+                    <Icon icon={CircleDashed} size={26} />
                   )}
                 </div>
                 <div className="recipe-button__text">
@@ -392,7 +404,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
                   </small>
                 </div>
                 <span className="recipe-button__chev" aria-hidden="true">
-                  ⌄
+                  <Icon icon={ChevronDown} size={16} />
                 </span>
               </button>
               {recipe ? (
@@ -437,7 +449,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
               ) : (
                 <>
                   <div className="item-box item-box--empty" aria-hidden="true">
-                    ◌
+                    <Icon icon={Unplug} size={22} />
                   </div>
                   <div className="static-card__main">
                     <strong>未绑定矿区</strong>
@@ -451,7 +463,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           {isStorage ? (
             <div className="static-card">
               <div className="item-box item-box--empty" aria-hidden="true">
-                ▣
+                <Icon icon={Boxes} size={22} />
               </div>
               <div className="static-card__main">
                 <strong>混合存储 · 不限制物料类型</strong>
@@ -605,7 +617,9 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
             onClick={() => setExpandedNote((value) => !value)}
           >
             <span>规则与容量说明</span>
-            <span aria-hidden="true">{expandedNote ? '⌃' : '⌄'}</span>
+            <span aria-hidden="true">
+              <Icon icon={expandedNote ? ChevronUp : ChevronDown} size={14} />
+            </span>
           </button>
           {expandedNote ? (
             <div className="disclosure-body">
@@ -629,7 +643,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           className={'footer-button' + (building.enabled ? '' : ' footer-button--resume')}
           onClick={() => toggleBuildingEnabled(buildingId)}
         >
-          <span aria-hidden="true">{building.enabled ? 'Ⅱ' : '▶'}</span>
+          <Icon icon={building.enabled ? Pause : Play} size={14} />
           {building.enabled ? '暂停运行' : '恢复运行'}
         </button>
         <button
@@ -640,7 +654,7 @@ function BuildingInspector({ buildingId }: { buildingId: string }) {
           disabled={pendingConfirmOpen}
           onClick={() => requestDeleteNode(buildingId)}
         >
-          ×
+          <Icon icon={Trash2} size={15} />
         </button>
       </div>
     </aside>

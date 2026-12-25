@@ -4,7 +4,9 @@ import {
   getGlobalProductionRows,
 } from '../simulation/status';
 import { formatGameTicks, formatRate } from '../app/format';
+import { X } from 'lucide-react';
 import { ItemGlyph } from './ItemGlyph';
+import { Icon } from './Icon';
 
 export function StatsPanel() {
   const open = useGameStore((state) => state.statsOpen);
@@ -45,7 +47,7 @@ export function StatsPanel() {
           title="关闭"
           onClick={() => setStatsOpen(false)}
         >
-          ×
+          <Icon icon={X} size={16} />
         </button>
       </div>
       <div className="stats-summary">

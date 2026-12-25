@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, changePassword } from '../app/api';
 import { Brand } from './Brand';
-import { EyeIcon } from './EyeIcon';
+import { Eye, EyeOff } from 'lucide-react';
+import { Icon } from './Icon';
 
 interface PasswordFormProps {
   mode: 'forced' | 'voluntary';
@@ -61,7 +62,7 @@ function SecureField({
           title={visible ? '隐藏' : '显示'}
           onClick={onToggle}
         >
-          <EyeIcon visible={visible} />
+          <Icon icon={visible ? EyeOff : Eye} size={16} />
         </button>
       </div>
     </div>

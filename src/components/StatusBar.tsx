@@ -1,6 +1,8 @@
 import { useReactFlow } from '@xyflow/react';
 import { useGameStore } from '../editor/gameStore';
 import { formatSavedTime } from '../app/format';
+import { ChartColumn, Maximize, Minus, Plus } from 'lucide-react';
+import { Icon } from './Icon';
 
 export function StatusBar() {
   const world = useGameStore((state) => state.world);
@@ -59,7 +61,7 @@ export function StatusBar() {
           aria-pressed={statsOpen}
           title="生产总览（节点数、运行设备、各物品每分钟产量）"
         >
-          ▤ 统计
+          <Icon icon={ChartColumn} size={14} /> 统计
         </button>
         <button
           type="button"
@@ -67,7 +69,7 @@ export function StatusBar() {
           onClick={() => void fitView({ padding: 0.15, duration: 200 })}
           title="适应视图：显示全部矿区与建筑"
         >
-          ⊞ 适应视图
+          <Icon icon={Maximize} size={14} /> 适应视图
         </button>
         <div className="zoom-control" role="group" aria-label="画布缩放">
           <button
@@ -76,7 +78,7 @@ export function StatusBar() {
             title="缩小"
             onClick={() => void zoomOut({ duration: 140 })}
           >
-            −
+            <Icon icon={Minus} size={14} />
           </button>
           <span className="mono" aria-label={'当前缩放 ' + Math.round(zoom * 100) + '%'}>
             {Math.round(zoom * 100)}%
@@ -87,7 +89,7 @@ export function StatusBar() {
             title="放大"
             onClick={() => void zoomIn({ duration: 140 })}
           >
-            +
+            <Icon icon={Plus} size={14} />
           </button>
         </div>
       </div>

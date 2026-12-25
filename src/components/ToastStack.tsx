@@ -1,5 +1,14 @@
 import { useEffect } from 'react';
 import { useGameStore, type ToastItem } from '../editor/gameStore';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { Icon } from './Icon';
+
+function toastIcon(tone: ToastItem['tone']) {
+  if (tone === 'success') return CircleCheck;
+  if (tone === 'error') return CircleAlert;
+  if (tone === 'warning') return TriangleAlert;
+  return Info;
+}
 
 function ToastCard({ toast }: { toast: ToastItem }) {
   const dismissToast = useGameStore((state) => state.dismissToast);
@@ -17,7 +26,7 @@ function ToastCard({ toast }: { toast: ToastItem }) {
       role={toast.tone === 'error' ? 'alert' : 'status'}
     >
       <span className="toast__mark" aria-hidden="true">
-        {toast.tone === 'success' ? '✓' : toast.tone === 'error' ? '!' : toast.tone === 'warning' ? '⚠' : 'i'}
+        <Icon icon={toastIcon(toast.tone)} size={15} />
       </span>
       <span className="toast__message">{toast.message}</span>
       <button
@@ -26,7 +35,7 @@ function ToastCard({ toast }: { toast: ToastItem }) {
         aria-label="关闭提示"
         onClick={() => dismissToast(toast.id)}
       >
-        ×
+        <Icon icon={X} size={13} />
       </button>
     </div>
   );

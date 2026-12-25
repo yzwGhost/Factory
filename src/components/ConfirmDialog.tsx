@@ -1,4 +1,6 @@
 import { useGameStore } from '../editor/gameStore';
+import { TriangleAlert } from 'lucide-react';
+import { Icon } from './Icon';
 
 const ACTION_LABELS: Record<string, string> = {
   delete: '确认删除',
@@ -30,7 +32,7 @@ export function ConfirmDialog() {
       <div className="modal-card confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
         <div className="modal-card__head">
           <span className="modal-badge modal-badge--warning" aria-hidden="true">
-            !
+            <Icon icon={TriangleAlert} size={18} />
           </span>
           <div>
             <h2 id="confirm-title">{conflict.title}</h2>

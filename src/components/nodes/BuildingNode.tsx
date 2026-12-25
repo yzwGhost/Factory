@@ -26,7 +26,9 @@ import {
   getBuildingActualRate,
 } from '../../simulation/status';
 import type { BuildingNode as BuildingNodeState, WorldDefinition, GameState } from '../../domain/types';
+import { FlipHorizontal2 } from 'lucide-react';
 import { BuildingSprite } from '../BuildingSprite';
+import { Icon } from '../Icon';
 
 function portTopStyle(index: number, count: number): CSSProperties {
   const fraction = ((index + 1) / (count + 1)) * 100;
@@ -127,9 +129,7 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
           toggleNodeDirection(id);
         }}
       >
-        <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
-          <path d="M3 3v10l4.5-5L3 3zm10 0v10l-4.5-5L13 3z" fill="currentColor" />
-        </svg>
+        <Icon icon={FlipHorizontal2} size={11} />
       </button>
 
       {inputs.map((port, index) => (

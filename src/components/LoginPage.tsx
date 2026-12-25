@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ApiError, login, type AccountUser } from '../app/api';
 import { Brand } from './Brand';
-import { EyeIcon } from './EyeIcon';
+import { Eye, EyeOff } from 'lucide-react';
+import { Icon } from './Icon';
 
 interface LoginPageProps {
   onLoggedIn: (user: AccountUser) => void;
@@ -104,7 +105,7 @@ export function LoginPage({ onLoggedIn, notice, onClearNotice }: LoginPageProps)
               tabIndex={0}
               onClick={() => setShowPassword((value) => !value)}
             >
-              <EyeIcon visible={showPassword} />
+              <Icon icon={showPassword ? EyeOff : Eye} size={16} />
             </button>
           </div>
           <div className="form-error-slot" aria-live="assertive">

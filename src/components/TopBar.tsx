@@ -12,7 +12,19 @@ import {
   stopAutoSave,
 } from '../app/cloudSync';
 import { formatSavedTime } from '../app/format';
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  KeyRound,
+  LogOut,
+  Pause,
+  Play,
+  PowerOff,
+  Save,
+} from 'lucide-react';
 import { Brand } from './Brand';
+import { Icon } from './Icon';
 
 interface CloudStatusView {
   text: string;
@@ -120,7 +132,7 @@ export function TopBar() {
           title="运行模拟（保持上次倍率）"
           onClick={() => setPlaySpeed(lastSpeed)}
         >
-          ▶ 运行
+          <Icon icon={Play} size={14} /> 运行
         </button>
         <button
           type="button"
@@ -129,7 +141,7 @@ export function TopBar() {
           title="暂停模拟；暂停时游戏时间与统计不流逝"
           onClick={() => setPlaySpeed(0)}
         >
-          Ⅱ 暂停
+          <Icon icon={Pause} size={14} /> 暂停
         </button>
       </div>
 
@@ -174,7 +186,7 @@ export function TopBar() {
         disabled={saveStatus === 'saving' || saveStatus === 'conflict'}
         onClick={() => void saveNow({ manual: true })}
       >
-        ↥ 保存
+        <Icon icon={Save} size={14} /> 保存
       </button>
 
       <div className="account" ref={menuRef}>
@@ -191,7 +203,7 @@ export function TopBar() {
           </span>
           <span className="account__name">{account.username}</span>
           <span className="account__chevron" aria-hidden="true">
-            {accountMenuOpen ? '⌃' : '⌄'}
+            <Icon icon={accountMenuOpen ? ChevronUp : ChevronDown} size={14} />
           </span>
         </button>
         {accountMenuOpen ? (
@@ -210,7 +222,7 @@ export function TopBar() {
                 window.dispatchEvent(new CustomEvent('nf:change-password-requested'));
               }}
             >
-              <span aria-hidden="true">⚿</span> 修改密码
+              <Icon icon={KeyRound} size={14} /> 修改密码
             </button>
             <button
               type="button"
@@ -222,7 +234,7 @@ export function TopBar() {
                 exportBackup('backup');
               }}
             >
-              <span aria-hidden="true">↧</span> 导出只读备份
+              <Icon icon={Download} size={14} /> 导出只读备份
             </button>
             <div className="account-menu__divider" />
             <button
@@ -232,7 +244,7 @@ export function TopBar() {
               disabled={loggingOut}
               onClick={() => void handleLogout(false)}
             >
-              <span aria-hidden="true">⇥</span> {loggingOut ? '正在退出…' : '退出登录'}
+              <Icon icon={LogOut} size={14} /> {loggingOut ? '正在退出…' : '退出登录'}
             </button>
             <button
               type="button"
@@ -241,7 +253,7 @@ export function TopBar() {
               disabled={loggingOut}
               onClick={() => void handleLogout(true)}
             >
-              <span aria-hidden="true">⊗</span> 退出所有设备
+              <Icon icon={PowerOff} size={14} /> 退出所有设备
             </button>
           </div>
         ) : null}
