@@ -6,7 +6,7 @@ import {
   type ResourceZoneNode,
   type WorldDefinition,
 } from './types';
-import { ORE_DEFINITIONS, RARITY_LABELS, RARITY_ORDER, getOreDef } from './registry';
+import { ORE_DEFINITIONS, RARITY_LABELS, RARITY_ORDER } from './registry';
 
 /** Deterministic string hash -> 32-bit unsigned integer. */
 function hashSeedToInt(input: string): number {
@@ -86,12 +86,6 @@ export function generateResourceZones(seed: string): ResourceZoneNode[] {
   }
 
   return zones;
-}
-
-export function resourceZoneDisplayName(zone: Pick<ResourceZoneNode, 'itemId' | 'zoneIndex'>): string {
-  const ore = getOreDef(zone.itemId);
-  const base = ore?.name ?? zone.itemId;
-  return base + '区 ' + (zone.zoneIndex === 0 ? 'A' : 'B');
 }
 
 export function rarityDepositTotals(zones: readonly ResourceZoneNode[]): Record<Rarity, number> {

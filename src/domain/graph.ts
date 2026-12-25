@@ -135,6 +135,13 @@ export function validateConnection(
     return connectionError('DIRECTION_MISMATCH');
   }
 
+  // Reject duplicate edges before drill-specific binding checks so retrying the
+  // exact same zone->drill edge is reported as a duplicate rather than a rebind.
+  const key = connectionKey(pending);
+  if (state.connections.some((connection) => connectionKey(connection) === key)) {
+    return connectionError('DUPLICATE_EDGE');
+  }
+
   const targetBuilding = state.buildingNodes[pending.targetNodeId];
   const sourceBuilding = sourceIsBuilding ? state.buildingNodes[pending.sourceNodeId] : undefined;
   const targetDef = getBuildingDef(targetBuilding.definitionId);
@@ -182,11 +189,6 @@ export function validateConnection(
   if (!sourceBuilding && !sourceIsZone) return connectionError('INVALID_SOURCE');
   if (!targetBuilding) return connectionError('INVALID_TARGET');
 
-  const key = connectionKey(pending);
-  if (state.connections.some((connection) => connectionKey(connection) === key)) {
-    return connectionError('DUPLICATE_EDGE');
-  }
-
   if (
     createsDirectedCycle(world, state, state.connections, pending.sourceNodeId, pending.targetNodeId)
   ) {
@@ -221,20 +223,10 @@ export function validateConnectionGraph(
 ): GraphValidationIssue[] {
   const issues: GraphValidationIssue[] = [];
   const edges = state.connections;
-  const zones = new Set(world.resourceZoneNodes.map((zone) => zone.id));
   const seenKeys = new Set<string>();
   const boundDrillZones = new Map<string, number>();
 
   for (const connection of edges) {
-    const zoneId = zones.has(connection.sourceNodeId)
-      ? connection.sourceNodeId
-      : zones.has(connection.targetNodeId)
-        ? connection.targetNodeId
-        : null;
-    if (zoneId && connection.targetNodeId !== zoneId) {
-      // count target drills only below
-    }
-
     if (connection.sourceNodeId === connection.targetNodeId) {
       issues.push({ connectionId: connection.id, code: 'SELF_LOOP', message: ERROR_MESSAGES.SELF_LOOP });
       continue;

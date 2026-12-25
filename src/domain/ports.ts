@@ -1,5 +1,5 @@
 import type { BuildingNode, Connection, ResourceZoneNode, WorldDefinition, GameState } from './types';
-import { getBuildingDef, getItemDef, getRecipeDef, itemName } from './registry';
+import { getBuildingDef, getItemDef, getOreDef, getRecipeDef, itemName } from './registry';
 
 export type PortDirection = 'source' | 'target';
 
@@ -9,6 +9,11 @@ export interface PortDef {
   /** '*' is only used by an unbound mining drill input port. */
   itemId: string;
   label: string;
+}
+
+export function resourceZoneDisplayName(zone: Pick<ResourceZoneNode, 'itemId' | 'zoneIndex'>): string {
+  const ore = getOreDef(zone.itemId);
+  return (ore?.name ?? zone.itemId) + '区 ' + (zone.zoneIndex === 0 ? 'A' : 'B');
 }
 
 export const DRILL_INPUT_PORT = 'in';

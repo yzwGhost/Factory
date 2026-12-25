@@ -394,7 +394,7 @@ export function createApp(deps: AppDeps): Hono {
     const accessError = gameAccessError(c, auth.session);
     if (accessError) return accessError;
     const result = await bootstrapGame(gameDeps, auth.session.userId);
-    return c.json(result);
+    return c.json({ ...result, autoSaveIntervalSeconds: deps.config.autoSaveIntervalSeconds });
   });
 
   app.get('/api/save', async (c) => {
@@ -403,7 +403,7 @@ export function createApp(deps: AppDeps): Hono {
     const accessError = gameAccessError(c, auth.session);
     if (accessError) return accessError;
     const result = await getGameSave(gameDeps, auth.session.userId);
-    return c.json(result);
+    return c.json({ ...result, autoSaveIntervalSeconds: deps.config.autoSaveIntervalSeconds });
   });
 
   app.put('/api/save', async (c) => {

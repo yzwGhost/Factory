@@ -369,6 +369,7 @@ describe('unique permanent world and cloud saves', () => {
     expect(first.body.world.generatorVersion).toBe('v1-aggregated');
     expect(first.body.save.revision).toBe(0);
     expect(first.body.save.lastSavedAt).toBeNull();
+    expect(first.body.autoSaveIntervalSeconds).toBe(120);
     expect(first.body.snapshot).toMatchObject({
       schemaVersion: 1,
       worldId: first.body.world.worldId,

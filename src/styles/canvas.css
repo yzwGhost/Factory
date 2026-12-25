@@ -1,0 +1,418 @@
+.canvas-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.canvas-stage .react-flow {
+  background:
+    radial-gradient(ellipse at 44% 42%, rgba(37, 46, 52, 0.34), transparent 64%),
+    var(--canvas);
+  --xy-background-color: transparent;
+  --xy-node-border: none;
+  --xy-node-border-radius: 0;
+  --xy-node-background-color: transparent;
+  --xy-node-color: var(--text-primary);
+  --xy-edge-stroke-default: #70899b;
+  --xy-edge-stroke-width-default: 1.7;
+  --xy-handle-background-color-default: #23292e;
+  --xy-handle-border-color-default: #8da0ae;
+  --xy-selection-background-color: rgba(141, 174, 197, 0.08);
+  --xy-selection-border: 1px solid rgba(141, 174, 197, 0.58);
+  --xy-connectionline-stroke-default: #8daec5;
+  --xy-connectionline-stroke-width-default: 2;
+  font-family: var(--font-sans);
+}
+
+.canvas-stage .react-flow__pane {
+  cursor: grab;
+}
+
+.canvas-stage .react-flow__pane.dragging {
+  cursor: grabbing;
+}
+
+.canvas-stage[data-build-mode="true"] .react-flow__pane {
+  cursor: crosshair;
+}
+
+.canvas-stage .react-flow__node {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  outline: none;
+}
+
+.canvas-stage .react-flow__node:focus-visible {
+  outline: none;
+}
+
+.canvas-stage .react-flow__edge {
+  cursor: pointer;
+}
+
+.canvas-stage .react-flow__edge-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.canvas-stage .react-flow__edge-interaction {
+  cursor: pointer;
+}
+
+.canvas-stage .react-flow__handle.factory-handle {
+  width: 10px;
+  height: 10px;
+  min-width: 10px;
+  min-height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  background: #23292e;
+  border: 1.5px solid #8da0ae;
+  box-shadow: 0 0 0 2px rgba(20, 22, 25, 0.72);
+  transition: background 100ms ease, border-color 100ms ease, box-shadow 100ms ease,
+    transform 100ms ease;
+  z-index: 6;
+}
+
+.canvas-stage .react-flow__handle.factory-handle:hover,
+.canvas-stage .react-flow__handle.factory-handle.connectingfrom,
+.canvas-stage .react-flow__handle.factory-handle.connectionindicator:hover {
+  background: var(--accent-strong);
+  border-color: #d7e9f4;
+  box-shadow: 0 0 0 4px rgba(141, 174, 197, 0.18);
+}
+
+.canvas-stage .react-flow__handle.factory-handle--in {
+  left: -5px !important;
+}
+
+.canvas-stage .react-flow__handle.factory-handle--out {
+  right: -5px !important;
+}
+
+.canvas-stage .react-flow__connection-path {
+  stroke: var(--accent) !important;
+  stroke-width: 2 !important;
+}
+
+.canvas-stage .react-flow__connectionline .react-flow__edge-path {
+  stroke: var(--accent) !important;
+  stroke-width: 2 !important;
+  stroke-dasharray: 5 4;
+}
+
+.canvas-stage .react-flow__selection,
+.canvas-stage .react-flow__nodesselection-rect {
+  background: rgba(141, 174, 197, 0.08) !important;
+  border: 1px solid rgba(141, 174, 197, 0.58) !important;
+  border-radius: 4px;
+}
+
+.canvas-stage .react-flow__attribution {
+  display: none;
+}
+
+.resource-belt {
+  border: 1px dashed rgba(111, 127, 140, 0.55);
+  background: rgba(27, 32, 37, 0.28);
+  border-radius: 10px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.resource-belt__title {
+  position: absolute;
+  top: -15px;
+  left: 12px;
+  padding: 4px 9px;
+  background: #181c20;
+  border: 1px solid #33393f;
+  border-radius: 4px;
+  color: #a4adb5;
+  font-size: 11px;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.factory-node {
+  position: relative;
+  width: 120px;
+  height: 128px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 2px 4px 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--text-primary);
+  user-select: none;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.building-node {
+  cursor: grab;
+}
+
+.react-flow__node.dragging .building-node {
+  cursor: grabbing;
+}
+
+.factory-node:hover {
+  background: rgba(141, 174, 197, 0.05);
+  border-color: rgba(141, 174, 197, 0.24);
+}
+
+.factory-node.is-selected {
+  background: rgba(136, 168, 192, 0.11);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(136, 168, 192, 0.12), 0 8px 28px rgba(0, 0, 0, 0.34);
+}
+
+.factory-node.is-selected .factory-handle {
+  border-color: #b9d6e9;
+}
+
+.factory-node.is-working .node-icon-box {
+  filter: drop-shadow(0 0 6px rgba(125, 165, 141, 0.08));
+}
+
+.node-icon-box {
+  width: 76px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  position: relative;
+}
+
+.node-icon {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.42));
+}
+
+.node-icon-box .asset-fallback {
+  border-radius: 8px;
+  font-size: 26px;
+  color: #93a0aa;
+  background: rgba(26, 30, 36, 0.9);
+}
+
+.building-sprite {
+  display: block;
+  flex: none;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.42));
+  pointer-events: none;
+}
+
+.building-sprite.is-working {
+  animation-name: factory-work;
+  animation-timing-function: steps(8);
+  animation-iteration-count: infinite;
+}
+
+.building-asset {
+  object-fit: contain;
+  filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.42));
+}
+
+.node-name {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06px;
+  color: #e2e6e9;
+  line-height: 15px;
+  margin-top: 1px;
+  max-width: 112px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-summary {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  line-height: 13px;
+  color: #a3adb7;
+  margin-top: 3px;
+  max-width: 114px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-summary--mono {
+  color: #9fa9b2;
+}
+
+.node-status-text {
+  font-size: 10px;
+  line-height: 12px;
+  margin-top: 1px;
+  letter-spacing: 0.02em;
+  max-width: 112px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
+.tone-text-running {
+  color: #9fc2a8;
+}
+
+.tone-text-warning {
+  color: #d8b27c;
+}
+
+.tone-text-blocked {
+  color: #d49790;
+}
+
+.tone-text-paused {
+  color: #7f8b95;
+}
+
+.tone-text-idle {
+  color: #9aa4ad;
+}
+
+.node-pill {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--paused);
+  border: 1px solid #1d2329;
+  box-shadow: 0 0 0 2px rgba(125, 165, 141, 0.08);
+  z-index: 7;
+  pointer-events: none;
+}
+
+.node-pill[data-tone="running"] {
+  background: var(--running);
+}
+
+.node-pill[data-tone="warning"] {
+  background: var(--warning);
+}
+
+.node-pill[data-tone="blocked"] {
+  background: var(--blocked);
+}
+
+.node-pill[data-tone="paused"] {
+  background: var(--paused);
+}
+
+.node-pill[data-tone="idle"] {
+  background: #8997a2;
+}
+
+.resource-node {
+  cursor: default;
+}
+
+.resource-node:hover {
+  background: rgba(141, 174, 197, 0.035);
+}
+
+.edge-label {
+  position: absolute;
+  z-index: 5;
+  background: #1b2025;
+  border: 1px solid #34404a;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  color: #bbcbd6;
+  line-height: 15px;
+  white-space: nowrap;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.edge-label.is-selected {
+  border-color: #7795ab;
+  color: #d6e9f5;
+  background: #1c262d;
+}
+
+.build-hint {
+  position: absolute;
+  z-index: 9;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(28, 37, 43, 0.97);
+  border: 1px solid #3d5362;
+  border-radius: 8px;
+  color: #c6d9e6;
+  font-size: 12px;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+}
+
+.build-hint__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+/* Low zoom detail clipping: rendering detail changes, simulation never does. */
+.canvas-stage[data-detail="mid"] .node-status-text {
+  display: none;
+}
+
+.canvas-stage[data-detail="low"] .node-name,
+.canvas-stage[data-detail="low"] .node-summary,
+.canvas-stage[data-detail="low"] .node-status-text,
+.canvas-stage[data-detail="low"] .resource-belt__title {
+  display: none;
+}
+
+.canvas-stage[data-detail="low"] .factory-node {
+  height: 86px;
+}
+
+.canvas-stage[data-detail="low"] .node-icon-box {
+  height: 76px;
+}
+
+.canvas-stage[data-detail="low"] .edge-label {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .build-hint {
+    top: auto;
+    bottom: 12px;
+    font-size: 11px;
+    padding: 6px 10px;
+  }
+}

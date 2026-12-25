@@ -249,7 +249,7 @@ function parseBuilding(raw: unknown, key: string): BuildingNode {
   return normalized;
 }
 
-function parseConnections(raw: unknown, buildings: Record<string, BuildingNode>): Connection[] {
+function parseConnections(raw: unknown): Connection[] {
   assert(Array.isArray(raw), 'connections 必须是数组');
   assert(raw.length <= MAX_CONNECTIONS, '连接数量超过上限');
   const connections: Connection[] = [];
@@ -273,7 +273,6 @@ function parseConnections(raw: unknown, buildings: Record<string, BuildingNode>)
     assert(ITEMS_BY_ID.has(connection.itemId), path + '.itemId 未知物品');
     connections.push(connection);
   }
-  void buildings;
   return connections;
 }
 
@@ -334,8 +333,16 @@ export function validateGameStateSnapshot(raw: unknown, world: WorldDefinition):
       const match = BUILDING_ID_PATTERN.exec(building.id) as RegExpExecArray;
       maxSequence = Math.max(maxSequence, Number(match[2]));
     }
+    for (const building of Object.values(buildingNodes)) {
+      if (building.batch) {
+        assert(
+          building.batch.startedAtTick <= gameTick,
+          building.id + '.batch.startedAtTick 不能晚于当前 gameTick',
+        );
+      }
+    }
 
-    const connections = parseConnections(raw.connections, buildingNodes);
+    const connections = parseConnections(raw.connections);
     for (const connection of connections) {
       const match = CONNECTION_ID_PATTERN.exec(connection.id) as RegExpExecArray;
       maxSequence = Math.max(maxSequence, Number(match[1]));

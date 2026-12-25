@@ -1,0 +1,32 @@
+:root {
+  --canvas: #141619;
+  --shell: #191b1e;
+  --surface: #202328;
+  --surface-raised: #25292e;
+  --surface-deep: #16191c;
+  --outline: #363d43;
+  --outline-soft: #2b3136;
+  --grid-dot: #353a3f;
+  --text-primary: #e7e9eb;
+  --text-secondary: #9ba4ad;
+  --text-dim: #76828d;
+  --accent: #8daec5;
+  --accent-strong: #b5d4e8;
+  --accent-soft: rgba(141, 174, 197, 0.14);
+  --running: #91b39b;
+  --running-soft: rgba(145, 179, 155, 0.14);
+  --warning: #d6ad75;
+  --warning-soft: rgba(214, 173, 117, 0.13);
+  --blocked: #cb8b83;
+  --blocked-soft: rgba(203, 139, 131, 0.14);
+  --paused: #717d88;
+  --shadow-panel: 0 16px 40px rgba(0, 0, 0, 0.38);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-float: 12px;
+  --font-sans: Inter, "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "DejaVu Sans Mono", "Noto Sans Mono CJK SC", "Cascadia Mono", ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
+}

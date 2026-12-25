@@ -42,7 +42,7 @@ button,input{font:inherit;color:inherit}button{border:0;background:none} .mono{f
 <body><div class="stage" id="stage"><div id="app"></div></div>
 <script>
 const mode=new URLSearchParams(location.search).get("view")||"overview";
-const assets="../assets/";
+const assets="../../../public/assets/factory/";
 const file=(kind,id)=>assets+"icons/"+kind+"/"+id+".webp";
 const img=(kind,id,alt='')=>'<img src="'+file(kind,id)+'" alt="'+alt+'">';
 const icon=(id)=>img("buildings",id);

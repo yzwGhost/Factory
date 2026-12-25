@@ -532,6 +532,24 @@ export async function saveGame(
   try {
     await deps.storage.put(objectKey, compressed);
   } catch {
+    // With insert-only object storage, a concurrent identical request can lose the
+    // object upload race after the other request already committed. Check idempotency
+    // before surfacing an upload error.
+    try {
+      const alreadyCommitted = await selectRevisionByRequestId(deps.client, body.requestId);
+      if (
+        alreadyCommitted &&
+        alreadyCommitted.save_id === saveRow.id &&
+        alreadyCommitted.request_hash === requestHash
+      ) {
+        return {
+          save: { ...sha256FromRow(alreadyCommitted), schemaVersion: normalized.schemaVersion },
+          idempotent: true,
+        };
+      }
+    } catch {
+      // Fall through to the upload error.
+    }
     throw new GameServiceError(502, 'SNAPSHOT_UPLOAD_FAILED', '云存档快照上传失败，请稍后重试');
   }
 
