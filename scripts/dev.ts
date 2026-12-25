@@ -3,21 +3,20 @@ import http from 'node:http';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { serve } from '@hono/node-server';
 import { loadConfig } from '../server/config';
-import { createDatabase } from '../server/db/database';
-import { createSnapshotStorage } from '../server/storage/snapshotStorage';
-import { createApp } from '../server/app';
 
 const WEB_PORT = 5173;
 const WEB_URL = 'http://localhost:' + WEB_PORT;
 
 type PortState = 'free' | 'ours' | 'occupied';
 
-let apiServer: ReturnType<typeof serve> | null = null;
-let dbClient: Awaited<ReturnType<typeof createDatabase>> | null = null;
+let apiChild: ChildProcess | null = null;
 let viteChild: ChildProcess | null = null;
 let shuttingDown = false;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+}
 
 function probe(url: string, timeoutMs = 1500): Promise<{ status: number; body: string } | null> {
   return new Promise((resolveProbe) => {
@@ -58,37 +57,39 @@ async function detectWeb(): Promise<PortState> {
   return 'occupied';
 }
 
+async function waitForApi(port: number, timeoutMs = 30000): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (apiChild && apiChild.exitCode !== null) return false;
+    const state = await detectApi(port);
+    if (state === 'ours') return true;
+    await sleep(250);
+  }
+  return false;
+}
+
 function prefixLines(stream: NodeJS.ReadableStream | null, prefix: string): void {
   if (!stream) return;
   const lines = createInterface({ input: stream });
   lines.on('line', (line) => console.log(prefix + ' ' + line));
 }
 
+function terminateChild(child: ChildProcess | null): void {
+  if (!child || child.exitCode !== null || !child.pid) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  } else {
+    child.kill('SIGTERM');
+  }
+}
+
 async function shutdown(code = 0): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
-  if (viteChild && viteChild.exitCode === null && viteChild.pid) {
-    if (process.platform === 'win32') {
-      spawnSync('taskkill', ['/pid', String(viteChild.pid), '/T', '/F'], { stdio: 'ignore' });
-    } else {
-      viteChild.kill('SIGTERM');
-    }
-  }
-  if (apiServer) {
-    const serverToClose = apiServer;
-    apiServer = null;
-    await new Promise<void>((resolveClose) => {
-      serverToClose.close(() => resolveClose());
-    });
-  }
-  if (dbClient) {
-    try {
-      dbClient.close();
-    } catch {
-      // ignore close errors during shutdown
-    }
-    dbClient = null;
-  }
+  terminateChild(viteChild);
+  terminateChild(apiChild);
+  viteChild = null;
+  apiChild = null;
   process.exit(code);
 }
 
@@ -106,26 +107,34 @@ async function main(): Promise<void> {
   if (apiState === 'ours') {
     console.log('[api] 检测到已有 API 正在 ' + config.port + ' 端口运行，直接复用。');
   } else {
-    dbClient = await createDatabase(config);
-    const storage = createSnapshotStorage(config.storage);
-    const app = createApp({ config, client: dbClient, storage });
-    await new Promise<void>((resolveListen, rejectListen) => {
-      const server = serve(
-        { fetch: app.fetch, port: config.port, hostname: config.host },
-        (info) => {
-          console.log('[api] Node Factory API listening on http://' + config.host + ':' + info.port);
-          console.log(
-            '[api] Snapshot storage: ' +
-              (config.storage.kind === 'kodo'
-                ? 'Qiniu Kodo private bucket'
-                : 'local development directory (.data/snapshots)'),
-          );
-          resolveListen();
-        },
-      );
-      server.on('error', (error: Error) => rejectListen(error));
-      apiServer = server;
+    const tsxCli = resolve(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
+    // Use tsx watch so backend/domain changes reload automatically and the API
+    // cannot silently stay on stale code while the frontend hot-reloads.
+    apiChild = spawn(process.execPath, [tsxCli, 'watch', 'server/index.ts'], {
+      cwd: process.cwd(),
+      env: process.env,
+      stdio: ['inherit', 'pipe', 'pipe'],
     });
+    prefixLines(apiChild.stdout, '[api]');
+    prefixLines(apiChild.stderr, '[api]');
+    apiChild.on('error', (error) => {
+      console.error('[api] 启动失败：' + error.message);
+      void shutdown(1);
+    });
+    apiChild.on('exit', (code) => {
+      if (!shuttingDown) {
+        console.log('[api] API 已退出（code ' + (code ?? 1) + '）');
+        void shutdown(code ?? 1);
+      }
+    });
+    const ready = await waitForApi(config.port);
+    if (!ready) {
+      if (!shuttingDown) {
+        console.error('[api] API 未能在 30 秒内就绪，请检查上面的日志。');
+        await shutdown(1);
+      }
+      return;
+    }
   }
 
   const webState = await detectWeb();

@@ -171,7 +171,7 @@ server/
   services/                 世界初始化、CAS/幂等保存、管理员初始化/恢复
   api/ + app.ts             Hono 路由、CSRF、Origin 校验、安全响应头
   scripts/                  init-admin / reset-admin / reset-world / check-cloud
-scripts/                    dev.ts 单命令开发启动器、build-web.mjs 生产前端构建、build-server.mjs 服务端打包
+scripts/                    dev.ts 单命令开发启动器（API 使用 tsx watch 自动重载）、build-web.mjs 生产前端构建、build-server.mjs 服务端打包
 tests/                      Vitest 单元/服务端集成测试与 Playwright E2E
 ```
 
