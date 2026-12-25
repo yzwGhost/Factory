@@ -14,8 +14,6 @@ const TOOL_ORDER: readonly BuildingType[] = [
 export function Toolbar() {
   const buildTool = useGameStore((state) => state.buildTool);
   const setBuildTool = useGameStore((state) => state.setBuildTool);
-  const statsOpen = useGameStore((state) => state.statsOpen);
-  const toggleStats = useGameStore((state) => state.toggleStats);
 
   return (
     <aside className="palette" aria-label="建筑工具栏">
@@ -54,30 +52,6 @@ export function Toolbar() {
           </button>
         );
       })}
-      <div className="palette__divider" />
-      <button
-        type="button"
-        className={'palette__extra' + (buildTool === null ? ' is-active' : '')}
-        title="选择模式（Esc 退出建造）"
-        onClick={() => setBuildTool(null)}
-      >
-        <span className="palette__glyph" aria-hidden="true">
-          ↖
-        </span>
-        <span>选择</span>
-      </button>
-      <button
-        type="button"
-        className={'palette__extra' + (statsOpen ? ' is-active' : '')}
-        title="生产统计"
-        aria-pressed={statsOpen}
-        onClick={toggleStats}
-      >
-        <span className="palette__glyph" aria-hidden="true">
-          ▤
-        </span>
-        <span>统计</span>
-      </button>
     </aside>
   );
 }

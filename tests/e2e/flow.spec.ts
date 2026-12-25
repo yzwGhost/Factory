@@ -67,6 +67,10 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.resource-node').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.resource-node .asset-fallback')).toHaveCount(0);
   await expect(page.locator('.resource-region')).toHaveCount(12);
+  // The left building palette no longer contains the 选择 / 统计 shortcuts.
+  await expect(page.locator('.palette')).not.toContainText('选择');
+  await expect(page.locator('.palette')).not.toContainText('统计');
+  await expect(page.locator('.palette__extra')).toHaveCount(0);
 
   // The account's permanent map is randomly shuffled inside rarity tiers, so pick
   // whichever common ore zone is actually visible in this account's initial view.
