@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { addConnection, applyRecipeChange, applyStorageItemChange } from '../src/domain/commands';
+import { hasDirectedCycle, validateConnection, validateConnectionGraph } from '../src/domain/graph';
+import {
+  addBuildingAt,
+  addRecipeBuilding,
+  addStorage,
+  connect,
+  initial,
+  makeWorld,
+  zoneId,
+} from './helpers';
+
+describe('connection rules', () => {
+  it('rejects resource zones connecting directly to non-drill buildings', () => {
+    const world = makeWorld();
+    let state = addRecipeBuilding(world, initial(world), 'smelter', 'iron_plate', { x: 0, y: 0 }).state;
+    const result = validateConnection(world, state, {
+      sourceNodeId: zoneId('iron_ore'),
+      sourcePortId: 'out',
+      targetNodeId: Object.keys(state.buildingNodes)[0],
+      targetPortId: 'in:iron_ore',
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe('RESOURCE_DESTINATION_INVALID');
+  });
+
+  it('only allows output -> input, correct item types, and one zone binding per drill', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const drill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = drill.state;
+    const ironSmelter = addRecipeBuilding(world, state, 'smelter', 'iron_plate', { x: 300, y: 0 });
+    state = ironSmelter.state;
+    const copperSmelter = addRecipeBuilding(world, state, 'smelter', 'copper_plate', { x: 300, y: 200 });
+    state = copperSmelter.state;
+
+    // Unbound drill has no output port yet.
+    const unbound = validateConnection(world, state, {
+      sourceNodeId: drill.id,
+      sourcePortId: 'out',
+      targetNodeId: ironSmelter.id,
+      targetPortId: 'in:iron_ore',
+    });
+    expect(unbound.ok).toBe(false);
+    if (!unbound.ok) expect(unbound.code).toBe('INVALID_PORT');
+
+    // Binding the drill to a zone succeeds and adds the ore output port.
+    const linked = connect(world, state, zoneId('iron_ore', 0), 'out', drill.id, 'in');
+    state = linked.state;
+    const wrongItem = validateConnection(world, state, {
+      sourceNodeId: drill.id,
+      sourcePortId: 'out',
+      targetNodeId: copperSmelter.id,
+      targetPortId: 'in:copper_ore',
+    });
+    expect(wrongItem.ok).toBe(false);
+    if (!wrongItem.ok) expect(wrongItem.code).toBe('ITEM_MISMATCH');
+
+    const valid = validateConnection(world, state, {
+      sourceNodeId: drill.id,
+      sourcePortId: 'out',
+      targetNodeId: ironSmelter.id,
+      targetPortId: 'in:iron_ore',
+    });
+    expect(valid.ok).toBe(true);
+
+    const secondBinding = validateConnection(world, state, {
+      sourceNodeId: zoneId('iron_ore', 1),
+      sourcePortId: 'out',
+      targetNodeId: drill.id,
+      targetPortId: 'in',
+    });
+    expect(secondBinding.ok).toBe(false);
+    if (!secondBinding.ok) expect(secondBinding.code).toBe('DRILL_ALREADY_BOUND');
+
+    const wrongDrillFeed = validateConnection(world, state, {
+      sourceNodeId: ironSmelter.id,
+      sourcePortId: 'out:iron_plate',
+      targetNodeId: drill.id,
+      targetPortId: 'in',
+    });
+    expect(wrongDrillFeed.ok).toBe(false);
+    if (!wrongDrillFeed.ok) expect(wrongDrillFeed.code).toBe('DRILL_REQUIRES_RESOURCE');
+  });
+
+  it('rejects duplicate edges, self-loops and directed cycles while preserving the graph', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const storageA = addStorage(world, state, 'iron_plate', { x: 0, y: 0 });
+    state = storageA.state;
+    const storageB = addStorage(world, state, 'iron_plate', { x: 200, y: 0 });
+    state = storageB.state;
+    const edge = connect(world, state, storageA.id, 'out', storageB.id, 'in');
+    state = edge.state;
+
+    const duplicate = validateConnection(world, state, {
+      sourceNodeId: storageA.id,
+      sourcePortId: 'out',
+      targetNodeId: storageB.id,
+      targetPortId: 'in',
+    });
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) expect(duplicate.code).toBe('DUPLICATE_EDGE');
+
+    const self = validateConnection(world, state, {
+      sourceNodeId: storageA.id,
+      sourcePortId: 'out',
+      targetNodeId: storageA.id,
+      targetPortId: 'in',
+    });
+    expect(self.ok).toBe(false);
+    if (!self.ok) expect(self.code).toBe('SELF_LOOP');
+
+    const reverse = addConnection(world, state, {
+      sourceNodeId: storageB.id,
+      sourcePortId: 'out',
+      targetNodeId: storageA.id,
+      targetPortId: 'in',
+    });
+    expect(reverse.ok).toBe(false);
+    if (!reverse.ok) expect(reverse.code).toBe('CYCLE');
+    expect(state.connections).toHaveLength(1);
+    expect(hasDirectedCycle(state)).toBe(false);
+
+    const mismatchDirection = validateConnection(world, state, {
+      sourceNodeId: storageA.id,
+      sourcePortId: 'in',
+      targetNodeId: storageB.id,
+      targetPortId: 'out',
+    });
+    expect(mismatchDirection.ok).toBe(false);
+    if (!mismatchDirection.ok) {
+      expect(['INVALID_PORT', 'DIRECTION_MISMATCH']).toContain(mismatchDirection.code);
+    }
+  });
+
+  it('validates existing graphs with resolved port bindings regardless of edge order', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const drill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = drill.state;
+    const smelter = addRecipeBuilding(world, state, 'smelter', 'iron_plate', { x: 300, y: 0 });
+    state = smelter.state;
+    // Put an outgoing edge from the drill before the zone binding edge to test resolution.
+    const putEdgeFirst = addConnection(world, state, {
+      sourceNodeId: drill.id,
+      sourcePortId: 'out',
+      targetNodeId: smelter.id,
+      targetPortId: 'in:iron_ore',
+    });
+    expect(putEdgeFirst.ok).toBe(false); // unbound port unavailable in command validation
+    state = connect(world, state, zoneId('iron_ore'), 'out', drill.id, 'in').state;
+    state = connect(world, state, drill.id, 'out', smelter.id, 'in:iron_ore').state;
+    // Reorder connections so outgoing appears before binding in the array.
+    state = { ...state, connections: [...state.connections].reverse() };
+    expect(validateConnectionGraph(world, state)).toEqual([]);
+
+    const twoBindings = {
+      ...state,
+      connections: [
+        ...state.connections,
+        {
+          id: 'E-9999',
+          sourceNodeId: zoneId('iron_ore', 1),
+          sourcePortId: 'out',
+          targetNodeId: drill.id,
+          targetPortId: 'in',
+          itemId: 'iron_ore',
+        },
+      ],
+    };
+    expect(validateConnectionGraph(world, twoBindings).some((issue) => issue.code === 'DRILL_ALREADY_BOUND')).toBe(true);
+  });
+
+  it('supports recipe and storage type changes after validation', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const smelter = addRecipeBuilding(world, state, 'smelter', 'iron_plate', { x: 0, y: 0 });
+    state = applyRecipeChange(smelter.state, smelter.id, 'copper_plate');
+    expect(state.buildingNodes[smelter.id].recipeId).toBe('copper_plate');
+    const storage = addStorage(world, state, 'copper_plate', { x: 300, y: 0 });
+    state = applyStorageItemChange(storage.state, storage.id, 'iron_plate');
+    expect(state.buildingNodes[storage.id].selectedItemId).toBe('iron_plate');
+  });
+});

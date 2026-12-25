@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Node Factory · UI Design</title>
+<style>
+:root{--bg:#141619;--panel:#202328;--panel2:#25292e;--line:#363d43;--line2:#2b3035;--text:#e7e9eb;--muted:#9ba4ad;--muted2:#68717b;--accent:#8daec5;--green:#91b39b;--warm:#d6ad75;--red:#cb8b83;--shadow:0 16px 40px #0005;--mono:"Noto Sans Mono CJK SC",monospace;--font:Inter,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;color:var(--text);background:var(--bg);font-family:var(--font);font-size:13px}
+body{overflow:hidden} .stage{position:relative;width:1600px;height:1000px;transform-origin:top left;overflow:hidden;background:var(--bg)}
+button,input{font:inherit;color:inherit}button{border:0;background:none} .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}.muted{color:var(--muted)}.tiny{font-size:11px}.micro{font-size:10px}.status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;box-shadow:0 0 10px #7da58d22}
+.logo{display:flex;flex-direction:column;justify-content:center;gap:4px}.brand{display:flex;align-items:center;gap:11px;white-space:nowrap}.brandMark{width:30px;height:30px;display:grid;grid-template-columns:repeat(2,12px);grid-template-rows:repeat(2,12px);gap:3px;align-content:center;justify-content:center;transform:rotate(-8deg)}.brandMark i{background:#bd955e;border-radius:2px}.brandMark i:nth-child(2){background:#777e85}.brandMark i:nth-child(3){background:#777e85}.brandMark i:nth-child(4){background:#4d535a}.brand strong{font-weight:650;letter-spacing:.1px;font-size:15px}.brand small{color:var(--muted2);font-size:11px}
+.top{position:absolute;z-index:7;top:0;left:0;right:0;height:65px;padding:0 25px 0 24px;background:#191b1eee;border-bottom:1px solid #2d3237;display:flex;align-items:center;gap:22px}.sep{height:24px;width:1px;background:#33383e}.base-name{font-size:13px;color:#babfc5;display:flex;gap:9px;align-items:center}.base-name .signal{height:7px;width:7px;background:#7da58d;border-radius:2px}.flex{flex:1}.seg{display:flex;gap:2px;padding:4px;border:1px solid #333940;border-radius:7px;background:#16181b;align-items:center}.seg button{padding:6px 12px;color:#9ca4ac;border-radius:4px;font-size:12px}.seg button.active{background:#333b43;color:#e3eaf0;font-weight:600}.key{font-family:var(--mono);font-size:10px;color:#8d959e;border:1px solid #41464c;border-radius:3px;padding:0 5px;min-width:16px;line-height:17px;text-align:center}.toolbtn{height:36px;border:1px solid #353a40;border-radius:6px;display:flex;align-items:center;gap:8px;padding:0 13px;background:#22252a;font-size:12px}.cloud{color:#9ebfa7;font-size:12px;display:flex;align-items:center;gap:8px}.avatar{width:32px;height:32px;font-weight:700;background:#30383e;color:#b6c9d6;border:1px solid #46515a;border-radius:50%;display:grid;place-items:center;font-family:var(--mono)}.account{display:flex;align-items:center;gap:9px;font-size:12px}
+.canvas{position:absolute;inset:65px 0 42px;background-color:#141619;background-image:radial-gradient(circle,#33373e 0.75px,transparent 0.9px);background-size:18px 18px}
+.canvas::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 42% 44%,#252e3420,transparent 72%);pointer-events:none}
+.viewport{position:absolute;inset:65px 0 42px;overflow:hidden}.world{position:absolute;left:0;top:0;width:1600px;height:893px;transform-origin:0 0}
+.palette{position:absolute;z-index:6;left:22px;top:calc(65px + 116px);width:84px;background:#202327;border:1px solid #383e44;border-radius:11px;padding:10px 8px;box-shadow:0 8px 24px #0004}
+.palette .p-title{font-size:11px;color:#9ba3aa;text-align:center;padding:0 0 9px;border-bottom:1px solid #353a3e}.palette .pitem{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px;margin-top:4px;border-radius:6px;position:relative;color:#cbd0d4;font-size:10px}.palette .pitem img{height:45px;width:45px;object-fit:contain;image-rendering:pixelated}.palette .pitem.selected{background:#343e43;box-shadow:inset 0 0 0 1px #668093}.palette .pitem .key{position:absolute;right:0;top:4px;font-size:9px;line-height:14px;padding:0 3px}.palette .divider{height:1px;background:#383d42;margin:8px 0}.picon{width:24px;height:24px;display:grid;place-items:center;font-size:20px;color:#a0a8ae}.palette .pitem.extra{padding:6px 1px}
+.resource-zone{position:absolute;left:132px;top:53px;width:147px;height:750px;background:#1b1e212f;border:1px dashed #41464c;border-radius:9px;z-index:0;pointer-events:none}.resource-zone .zone-title{position:absolute;top:-13px;left:10px;background:#181c20;padding:4px 9px;font-size:11px;color:#a0a9b1;letter-spacing:.2px;border:1px solid #33393f;border-radius:4px}.zone-index{position:absolute;top:62px;left:296px;color:#697580;font-size:11px;letter-spacing:.02em}
+.lane-label{position:absolute;font-size:11px;color:#8d99a3;display:flex;align-items:center;gap:7px;letter-spacing:.02em}.lane-label::before{content:"";width:14px;height:1px;background:#5c6570}.lane-label b{font-weight:500}
+.node{position:absolute;width:114px;height:122px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:3px 0 0;border:1px solid transparent;border-radius:8px;pointer-events:auto}.node img{height:71px;width:71px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 3px 2px #0005)}.node .node-name{font-size:12px;font-weight:500;letter-spacing:.06px;color:#e0e3e6;margin-top:1px;white-space:nowrap}.node .node-rate{font-family:var(--mono);font-size:10px;color:#a3adb7;margin-top:4px;white-space:nowrap;line-height:15px}.node .node-rate .good{color:#a7c1ac}.node .pill{position:absolute;top:4px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--green);border:1px solid #26322b;box-shadow:0 0 0 2px #7da58d15}.node .port{position:absolute;top:40px;width:9px;height:9px;border-radius:50%;border:1.5px solid #8da0ae;background:#23292e;z-index:5}.node .port.in{left:-5px}.node .port.out{right:-5px}.node .port.in.secondary{top:57px}.node.resource{width:120px;height:122px}.node.resource .node-rate{color:#969da6}.node.resource .node-name{font-size:12px}.node.selected{background:#88a8c012;border:1px solid #8daec7;box-shadow:0 0 0 3px #88a8c015,0 8px 28px #0004}.node.selected .port{border-color:#b5d4e8}.node.warn .pill{background:#d4a76b}.node.inactive .pill{background:#71777d}.node.resource img{height:68px;width:68px}
+.line{position:absolute;background:#70899b;opacity:.85;border-radius:2px;z-index:1;pointer-events:none}.line.dim{background:#46525c;opacity:.8}.line.hi{background:#adc6d7;opacity:1;box-shadow:0 0 4px #88a8c044}.line.h{height:2px}.line.v{width:2px}.arrow{position:absolute;z-index:2;width:0;height:0;border-top:3px solid transparent;border-bottom:3px solid transparent;border-left:5px solid #70899b;opacity:1}.flow-label{position:absolute;z-index:3;background:#1b2025;border:1px solid #34404a;border-radius:5px;padding:3px 7px;font-size:10px;font-family:var(--mono);color:#bbcbd6;line-height:15px;white-space:nowrap;text-align:center}.flow-label.hi{color:#c7e2f0;border-color:#7795ab}
+.statusbar{position:absolute;bottom:0;left:0;right:0;height:42px;z-index:7;border-top:1px solid #30353a;background:#1a1d20;display:flex;align-items:center;gap:20px;padding:0 24px;color:#9ca5ae;font-size:11px}.statusbar .right{margin-left:auto;display:flex;align-items:center;gap:14px}.zoom{display:flex;border:1px solid #383e43;border-radius:6px;align-items:center;background:#202428;overflow:hidden;height:27px}.zoom button{padding:0 9px;height:100%;font-size:15px;color:#c6cbd0}.zoom span{font-family:var(--mono);font-size:11px;padding:0 11px;border-left:1px solid #383e43;border-right:1px solid #383e43;line-height:27px}
+.notice{position:absolute;z-index:5;top:84px;right:27px;display:flex;align-items:center;gap:9px;border:1px solid #3a4446;background:#202a28;border-radius:7px;padding:11px 13px;box-shadow:var(--shadow);font-size:11px;color:#bdd0c3}.notice .status-dot{width:6px;height:6px}.notice small{color:#8b9b94}
+.panel{position:absolute;z-index:8;right:24px;top:83px;bottom:58px;width:330px;background:#202328;border:1px solid #383f45;border-radius:10px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}.panel .head{padding:18px 18px 15px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #363b40}.head .head-icon{width:54px;height:54px;border-radius:8px;background:#191b1e;border:1px solid #353b40;object-fit:contain;image-rendering:pixelated}.head h2{margin:0 0 5px;font-size:17px;font-weight:600;letter-spacing:.2px}.head .id{font-family:var(--mono);font-size:10px;color:#858d95}.close{margin-left:auto;align-self:flex-start;font-size:20px;color:#9ea5ad;line-height:24px}.panel-scroll{padding:17px 18px;overflow:hidden;flex:1}.panel .section{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid #353b40}.panel .section:last-child{border-bottom:0;margin-bottom:0}.section-head{font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;color:#d5d9de}.runstate{display:flex;align-items:center;gap:6px;color:#a8c7ad;font-size:11px}.recipe-button{display:flex;align-items:center;gap:12px;padding:11px;border:1px solid #475560;background:#272e34;border-radius:7px}.recipe-symbol{width:35px;height:35px;background:#30363c;border-radius:6px;display:grid;place-items:center;color:#d4a76b;font-size:22px}.recipe-button .rtext{flex:1}.recipe-button .rtext strong{display:block;font-size:13px;font-weight:600}.recipe-button small{display:block;color:#9cabb3;margin-top:3px;font-size:10px}.recipe-button .chev{color:#9faeb9;font-size:14px}.pair{display:flex;align-items:center;gap:15px}.pair .stat{flex:1;background:#1b1e21;border:1px solid #343a3f;border-radius:6px;padding:12px}.stat .label{font-size:10px;color:#9da4ac;margin-bottom:8px}.stat .val{font-size:22px;font-weight:550;letter-spacing:-.4px}.stat .unit{font-family:var(--mono);color:#9aa4ae;font-size:10px}.meter{height:6px;background:#373d43;border-radius:8px;overflow:hidden}.meter div{height:100%;background:#81a28c;border-radius:8px}.meter.blue div{background:#86a4b8}.inv{display:flex;align-items:center;gap:10px;margin-bottom:12px}.itemgraphic{width:38px;height:38px;flex:none;background:#191d20;border:1px solid #34393e;border-radius:5px;display:grid;place-items:center;overflow:hidden}.itemgraphic img{width:33px;height:33px;object-fit:contain;image-rendering:pixelated}.itemgraphic .plate{display:block;width:21px;height:13px;background:#a4afb7;transform:skewY(-14deg);border:2px solid #65727c;box-shadow:inset 0 2px #d3dbe0}.itemgraphic .wire{display:block;width:20px;height:17px;border:4px solid #b88154;border-radius:50%;box-shadow:1px 1px #624730}.inv .rx{flex:1}.inv .rx .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px}.detail-footer{display:flex;gap:8px;padding:14px 18px;border-top:1px solid #373b41}.detail-footer button{flex:1;border:1px solid #414a51;border-radius:6px;padding:10px;font-size:12px;background:#2b343b;color:#becfd9}.detail-footer .delete{flex:0 0 46px;background:#2e2426;border-color:#523c3d;color:#d39895;font-size:16px}.menu-wrap{position:absolute;z-index:9;right:373px;top:245px;width:306px;max-height:610px;background:#24282c;border:1px solid #47515a;box-shadow:0 24px 60px #0009;border-radius:9px;padding:14px}.menu-title{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600;padding:2px 2px 13px}.searchbox{height:36px;border:1px solid #3f494f;border-radius:6px;background:#191d20;display:flex;gap:9px;align-items:center;padding:0 11px;color:#929ba3;font-size:12px;margin-bottom:12px}.menugrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.rchoice{padding:10px 8px;border-radius:6px;border:1px solid #393f45;background:#292d32;display:flex;flex-direction:column;gap:6px}.rchoice.selected{border-color:#8ca8bc;background:#323f48}.rchoice strong{font-size:12px;font-weight:500}.rchoice small{font-size:10px;color:#a3abb2}.rchoice .tag{color:#c4d4df;font-size:10px}.menu-footer{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#929ba3;border-top:1px solid #3a4248;margin-top:12px;padding-top:12px}
+.login{position:absolute;inset:0;background:var(--bg);display:grid;place-items:center}
+.signin{width:360px;position:relative;margin-top:-32px}
+.signin-brand{display:flex;flex-direction:column;align-items:center;gap:17px;margin-bottom:41px}
+.signin-brand .brandMark{width:36px;height:36px;grid-template-columns:repeat(2,15px);grid-template-rows:repeat(2,15px);gap:4px;transform:none}
+.signin-brand h1{font-size:26px;font-weight:650;margin:0;line-height:1.3;color:var(--text)}
+.signin label{display:block;font-size:14px;font-weight:600;color:var(--text);margin:0 0 9px}
+.form-field{height:49px;background:#191b1e;border:1px solid #47515a;border-radius:7px;display:flex;align-items:center;padding:0 14px;gap:8px;margin-bottom:22px}
+.form-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px #8daec525}
+.form-field input{min-width:0;flex:1;width:100%;background:none;border:0;outline:0;font-size:14px;color:var(--text)}
+.form-field input::placeholder{color:#9ba4ad}
+.eye-button{display:grid;place-items:center;width:30px;height:32px;margin-right:-8px;color:var(--muted);cursor:pointer;padding:0}
+.eye-icon{display:block;position:relative;border:1px solid currentColor;width:17px;height:10px;border-radius:60% / 90%}
+.eye-icon:after{content:"";position:absolute;width:4px;height:4px;border-radius:50%;border:1px solid currentColor;left:5px;top:1px}
+.signin-button{margin-top:2px;width:100%;height:49px;background:#95aec1;color:#14232e;border:1px solid #acc1d0;border-radius:7px;font-size:15px;font-weight:650;cursor:pointer}
+.signin-button:focus-visible,.eye-button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.hidden{display:none!important}
+</style>
+</head>
+<body><div class="stage" id="stage"><div id="app"></div></div>
+<script>
+const mode=new URLSearchParams(location.search).get("view")||"overview";
+const assets="../assets/";
+const file=(kind,id)=>assets+"icons/"+kind+"/"+id+".webp";
+const img=(kind,id,alt='')=>'<img src="'+file(kind,id)+'" alt="'+alt+'">';
+const icon=(id)=>img("buildings",id);
+const brand='<div class="brand"><span class="brandMark"><i></i><i></i><i></i><i></i></span><div class="logo"><strong>Node Factory</strong></div></div>';
+const top=()=>'<header class="top">'+brand+'<span class="sep"></span><div class="base-name"><span class="signal"></span>我的工业基地</div><div class="flex"></div><div class="seg"><button class="active">▶ 运行</button><button>Ⅱ 暂停</button></div><div class="seg"><button class="active">1×</button><button>2×</button></div><span class="sep"></span><span class="cloud"><span class="status-dot"></span>云端已同步</span><button class="toolbtn">↥ 保存</button><div class="account"><div class="avatar">G</div><span>ghost6666</span><span class="muted">⌄</span></div></header>';
+const toolbar=()=>'<aside class="palette"><div class="p-title">建筑</div>'+[['mining_drill','采矿机','1'],['smelter','冶炼炉','2'],['assembler','组装机','3'],['storage','仓库','4']].map((e,i)=>'<div class="pitem '+(i===0&&mode==='overview'?'selected':'')+'">'+icon(e[0])+'<span>'+e[1]+'</span><span class="key">'+e[2]+'</span></div>').join('')+'<div class="divider"></div><div class="pitem extra"><div class="picon">↖</div><span>选择</span></div><div class="pitem extra"><div class="picon">⊞</div><span>建造</span></div></aside>';
+const bottom=()=>'<footer class="statusbar"><span class="status-dot"></span><span>模拟运行中</span><span class="sep"></span><span>建筑 <b class="mono">15</b></span><span>矿区 <b class="mono">23</b></span><span>连接 <b class="mono">16</b></span><div class="right"><span>平移 <span class="key">拖拽</span></span><span>多选 <span class="key">Shift</span></span><button class="toolbtn" style="height:27px;padding:0 9px">⊞ 适应视图</button><div class="zoom"><button>−</button><span>100%</span><button>+</button></div></div></footer>';
+function login(){
+return '<div class="login"><form class="signin" onsubmit="return false" autocomplete="off"><div class="signin-brand"><span class="brandMark"><i></i><i></i><i></i><i></i></span><h1>Node Factory</h1></div><label for="account">账号</label><div class="form-field"><input id="account" placeholder="请输入账号" autocomplete="off"></div><label for="password">密码</label><div class="form-field"><input id="password" type="password" placeholder="请输入密码" autocomplete="off"><button type="button" class="eye-button" aria-label="显示或隐藏密码"><span class="eye-icon"></span></button></div><button class="signin-button" type="submit">登录</button></form></div>'
+}
+const nodes=[
+['ironA','ores','iron_ore','铁矿区 A','240 / min',146,94,'resource'],
+['ironB','ores','iron_ore','铁矿区 B','240 / min',146,254,'resource'],
+['copperA','ores','copper_ore','铜矿区 A','240 / min',146,414,'resource'],
+['copperB','ores','copper_ore','铜矿区 B','240 / min',146,574,'resource'],
+['coal','ores','coal','煤矿区 A','240 / min',146,734,'resource'],
+['m1','buildings','mining_drill','采矿机','30 / min',328,94,''],
+['m2','buildings','mining_drill','采矿机','30 / min',328,254,''],
+['m3','buildings','mining_drill','采矿机','30 / min',328,414,''],
+['m4','buildings','mining_drill','采矿机','30 / min',328,574,''],
+['f1','buildings','smelter','冶炼炉','铁板 · 30/min',510,94,''],
+['f2','buildings','smelter','冶炼炉','铁板 · 30/min',510,254,''],
+['f3','buildings','smelter','冶炼炉','铜板 · 30/min',510,414,''],
+['f4','buildings','smelter','冶炼炉','铜板 · 30/min',510,574,''],
+['g','buildings','assembler','组装机','齿轮 · 15/min',700,94,''],
+['w1','buildings','storage','仓库','齿轮  360/1000',891,94,''],
+['w2','buildings','storage','仓库','铁板  720/1000',700,254,''],
+['wire','buildings','assembler','组装机','铜线 · 60/min',700,414,''],
+['circuit','buildings','assembler','组装机','电路板 · 10/min',891,334,''],
+['w3','buildings','storage','仓库','电路板  132/1000',1084,334,''],
+['w4','buildings','storage','仓库','铜板  395/1000',700,574,'']
+];
+const map=Object.fromEntries(nodes.map(n=>[n[0],n]));
+let sel=mode==='detail'?'f1':mode==='recipe'?'circuit':'';
+function lineH(x,y,len,cls){return '<span class="line h '+cls+'" style="left:'+x+'px;top:'+y+'px;width:'+Math.max(2,len)+'px"></span>'}
+function lineV(x,y,len,cls){return '<span class="line v '+cls+'" style="left:'+x+'px;top:'+y+'px;height:'+Math.max(2,len)+'px"></span>'}
+function edge(a,b,opts={}){
+ let A=map[a],B=map[b],x1=A[5]+(A[7]==='resource'?120:114),y1=A[6]+44,x2=B[5],y2=B[6]+44+(opts.second?17:0),m=opts.mid??Math.round((x1+x2)/2),cls=sel&&(sel===a||sel===b)?'hi':sel?'dim':'';
+ let l=lineH(Math.min(x1,m),y1,Math.abs(m-x1),cls);
+ if(y1!==y2)l+=lineV(m,Math.min(y1,y2),Math.abs(y2-y1),cls);
+ l+=lineH(Math.min(m,x2),y2,Math.abs(x2-m),cls);
+ l+='<span class="arrow" style="left:'+(x2-8)+'px;top:'+(y2-2)+'px"></span>';
+ if(opts.label&&(!sel||cls==='hi'))l+='<span class="flow-label '+cls+'" style="left:'+(Math.round((x1+x2)/2)-29)+'px;top:'+(Math.min(y1,y2)-24)+'px">'+opts.label+'</span>';
+ return l;
+}
+function renderWorld(){
+let s='<div class="resource-zone"><span class="zone-title">矿产资源带</span></div>';
+s+='<div class="lane-label" style="left:328px;top:61px"><b>铁矿加工线</b></div><div class="lane-label" style="left:328px;top:381px"><b>铜矿加工线</b></div>';
+let all=[['ironA','m1'],['ironB','m2'],['copperA','m3'],['copperB','m4'],['m1','f1'],['m2','f2'],['m3','f3'],['m4','f4'],['f1','g',{label:'30/min'}],['g','w1'],['f2','w2'],['f3','wire'],['wire','circuit',{second:true,mid:852}],['w2','circuit',{mid:855}],['circuit','w3'],['f4','w4']];
+for(let e of all)s+=edge(e[0],e[1],e[2]||{});
+for(let n of nodes){
+ const res=n[7]==='resource', st=n[0]===sel?'selected':'';
+ s+='<div class="node '+n[7]+' '+st+'" style="left:'+n[5]+'px;top:'+n[6]+'px">'+(!res?'<span class="pill"></span><span class="port in"></span>':'')+(n[0]==='circuit'?'<span class="port in secondary"></span>':'')+'<span class="port out"></span>'+img(n[1],n[2],n[3])+'<div class="node-name">'+n[3]+'</div><div class="node-rate">'+n[4]+'</div></div>';
+}
+return s;
+}
+function plate(type){return '<div class="itemgraphic"><span class="'+(type==='wire'?'wire':'plate')+'"></span></div>'}
+function item(name,qty,max,type,percent){
+ return '<div class="inv">'+(type==='iron_ore'?'<div class="itemgraphic">'+img('ores','iron_ore')+'</div>':plate(type))+'<div class="rx"><div class="row"><span>'+name+'</span><span class="mono muted">'+qty+' / '+max+'</span></div><div class="meter blue"><div style="width:'+percent+'%"></div></div></div></div>';
+}
+function panel(){
+const circuit=mode==='recipe';
+let title=circuit?'组装机':'冶炼炉',id=circuit?'NF-ASM-004':'NF-SML-001',type=circuit?'assembler':'smelter',recipe=circuit?'电路板':'铁板',recipeInfo=circuit?'铁板 ×1 · 铜线 ×2':'铁矿 ×1 → 铁板 ×1',count=circuit?'10':'30', cycle=circuit?'6s':'2s';
+return '<aside class="panel"><div class="head">'+img('buildings',type)+'<div><h2>'+title+'</h2><div class="id">'+id+'</div></div><button class="close">×</button></div><div class="panel-scroll"><div class="section"><div class="section-head">工作状态 <span class="runstate"><span class="status-dot"></span>正常生产</span></div><div class="pair"><div class="stat"><div class="label">实际产量</div><div class="val mono">'+count+'<span class="unit"> /min</span></div></div><div class="stat"><div class="label">生产周期</div><div class="val mono">'+cycle+'</div></div></div></div><div class="section"><div class="section-head">当前配方</div><div class="recipe-button"><div class="recipe-symbol">'+(circuit?'▦':'▰')+'</div><div class="rtext"><strong>'+recipe+'</strong><small>'+recipeInfo+'</small></div><span class="chev">⌄</span></div><div style="display:flex;justify-content:space-between;margin:14px 0 6px;color:#a0aab2;font-size:11px"><span>当前批次</span><span class="mono">'+(circuit?'4 / 6s':'1 / 2s')+'</span></div><div class="meter"><div style="width:70%"></div></div></div><div class="section"><div class="section-head">输入库存<span class="muted tiny">'+(circuit?'2 种材料':'1 种材料')+'</span></div>'+(circuit?item('铁板',32,60,'plate',53)+item('铜线',45,60,'wire',75):item('铁矿',45,60,'iron_ore',75))+'</div><div class="section"><div class="section-head">输出库存</div>'+item(recipe,12,60,'plate',20)+'</div><div class="section-head">近 60 秒实际产量</div><div class="mono" style="font-size:14px;color:#b4c6b9">'+count+' 件/min</div></div><div class="detail-footer"><button>Ⅱ 暂停生产</button><button class="delete" title="拆除建筑">×</button></div></aside>';
+}
+function recipes(){
+const rs=[['齿轮','铁板 ×2','4s / 1 件'],['铜线','铜板 ×1','2s / 2 件'],['电路板','铁板 ×1 · 铜线 ×2','6s / 1 件'],['燃料块','煤炭 ×2','4s / 1 件'],['钛合金','钛锭 ×1 · 铁板 ×1','6s / 1 件'],['耐热材料','黑曜石 ×1 · 碳材料 ×1','6s / 1 件'],['钻石','钻石矿 ×1','6s / 1 件'],['精密零件','钻石 ×1 · 银锭 ×1','8s / 1 件'],['核燃料','铀矿 ×2','8s / 1 件'],['高级科研材料','稀有晶体 ×1 · 金锭 ×1','10s / 1 件']];
+return '<div class="menu-wrap"><div class="menu-title"><span>选择组装配方</span><span class="muted">×</span></div><div class="searchbox">⌕　搜索配方</div><div class="menugrid">'+rs.map((r,i)=>'<div class="rchoice '+(i===2?'selected':'')+'"><strong>'+r[0]+(i===2?'　✓':'')+'</strong><small>'+r[1]+'</small><span class="tag mono">'+r[2]+'</span></div>').join('')+'</div><div class="menu-footer"><span>10 种可用配方</span><span>Esc 关闭</span></div></div>';
+}
+if(mode==='login'){
+document.getElementById('app').innerHTML=login();
+const eye=document.querySelector('.eye-button');eye.addEventListener('click',()=>{const p=document.getElementById('password');p.type=p.type==='password'?'text':'password';});
+}else{
+const shift=mode==='overview'?'translate(38px,0)':'translate(0px,3px) scale(.87)';
+document.getElementById('app').innerHTML=top()+'<div class="canvas"></div><div class="viewport"><div class="world" style="transform:'+shift+'">'+renderWorld()+'</div></div>'+toolbar()+(mode==='overview'?'<div class="notice"><span class="status-dot"></span><span>自动保存完成</span><small>12:28</small></div>':panel())+(mode==='recipe'?recipes():'')+bottom();
+if(mode!=='overview'){document.querySelectorAll('.panel .head img').forEach(x=>x.className='head-icon')}
+}
+function size(){let ratio=Math.min(innerWidth/1600,innerHeight/1000);document.getElementById('stage').style.transform='scale('+ratio+')';}
+window.addEventListener('resize',size);size();
+</script></body></html>

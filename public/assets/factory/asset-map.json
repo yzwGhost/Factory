@@ -1,0 +1,123 @@
+{
+  "version": "1.0",
+  "canvasSize": {
+    "width": 256,
+    "height": 256
+  },
+  "rendering": "pixelated",
+  "ores": {
+    "iron_ore": {
+      "name": "铁矿",
+      "png": "icons/ores/iron_ore.png",
+      "webp": "icons/ores/iron_ore.webp"
+    },
+    "copper_ore": {
+      "name": "铜矿",
+      "png": "icons/ores/copper_ore.png",
+      "webp": "icons/ores/copper_ore.webp"
+    },
+    "stone": {
+      "name": "石矿",
+      "png": "icons/ores/stone.png",
+      "webp": "icons/ores/stone.webp"
+    },
+    "coal": {
+      "name": "煤矿",
+      "png": "icons/ores/coal.png",
+      "webp": "icons/ores/coal.webp"
+    },
+    "quartz": {
+      "name": "石英矿",
+      "png": "icons/ores/quartz.png",
+      "webp": "icons/ores/quartz.webp"
+    },
+    "silver_ore": {
+      "name": "银矿",
+      "png": "icons/ores/silver_ore.png",
+      "webp": "icons/ores/silver_ore.webp"
+    },
+    "gold_ore": {
+      "name": "金矿",
+      "png": "icons/ores/gold_ore.png",
+      "webp": "icons/ores/gold_ore.webp"
+    },
+    "titanium_ore": {
+      "name": "钛矿",
+      "png": "icons/ores/titanium_ore.png",
+      "webp": "icons/ores/titanium_ore.webp"
+    },
+    "obsidian": {
+      "name": "黑曜石",
+      "png": "icons/ores/obsidian.png",
+      "webp": "icons/ores/obsidian.webp"
+    },
+    "diamond_ore": {
+      "name": "钻石矿",
+      "png": "icons/ores/diamond_ore.png",
+      "webp": "icons/ores/diamond_ore.webp"
+    },
+    "uranium_ore": {
+      "name": "铀矿",
+      "png": "icons/ores/uranium_ore.png",
+      "webp": "icons/ores/uranium_ore.webp"
+    },
+    "rare_crystal": {
+      "name": "稀有晶体",
+      "png": "icons/ores/rare_crystal.png",
+      "webp": "icons/ores/rare_crystal.webp"
+    }
+  },
+  "buildings": {
+    "mining_drill": {
+      "name": "采矿机",
+      "approvedStatic": "icons/buildings/mining_drill.png",
+      "approvedStaticWebp": "icons/buildings/mining_drill.webp",
+      "animationStill": "animations/mining_drill/still.png",
+      "workingGif": "animations/mining_drill/working.gif",
+      "workingWebp": "animations/mining_drill/working.webp",
+      "workingStrip": "animations/mining_drill/working-strip.png",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frameCount": 8,
+      "frameDurationMs": 180,
+      "loop": true,
+      "animated": true
+    },
+    "smelter": {
+      "name": "冶炼炉",
+      "approvedStatic": "icons/buildings/smelter.png",
+      "approvedStaticWebp": "icons/buildings/smelter.webp",
+      "animationStill": "animations/smelter/still.png",
+      "workingGif": "animations/smelter/working.gif",
+      "workingWebp": "animations/smelter/working.webp",
+      "workingStrip": "animations/smelter/working-strip.png",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frameCount": 8,
+      "frameDurationMs": 180,
+      "loop": true,
+      "animated": true
+    },
+    "assembler": {
+      "name": "组装机",
+      "approvedStatic": "icons/buildings/assembler.png",
+      "approvedStaticWebp": "icons/buildings/assembler.webp",
+      "animationStill": "animations/assembler/still.png",
+      "workingGif": "animations/assembler/working.gif",
+      "workingWebp": "animations/assembler/working.webp",
+      "workingStrip": "animations/assembler/working-strip.png",
+      "frameWidth": 256,
+      "frameHeight": 256,
+      "frameCount": 8,
+      "frameDurationMs": 180,
+      "loop": true,
+      "animated": true
+    },
+    "storage": {
+      "name": "仓库",
+      "approvedStatic": "icons/buildings/storage.png",
+      "approvedStaticWebp": "icons/buildings/storage.webp",
+      "animated": false
+    }
+  }
+}
