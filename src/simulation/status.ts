@@ -189,12 +189,11 @@ export interface ItemRateRow {
 
 export function getGlobalProductionRows(state: GameState): ItemRateRow[] {
   const rows: ItemRateRow[] = [];
-  let started = false;
   for (const item of ALL_ITEMS) {
-    const rate = getItemActualRate(state, item.id);
-    if (rate.observedSeconds === 0) continue;
-    if (rate.totalInWindow > 0) started = true;
-    if (started) rows.push({ itemId: item.id, item, rate });
+    const history = state.rollingStats.itemProduction[item.id] ?? [];
+    if (history.some((value) => value > 0)) {
+      rows.push({ itemId: item.id, item, rate: rollingRate(history) });
+    }
   }
   return rows;
 }

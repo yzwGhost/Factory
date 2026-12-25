@@ -19,7 +19,7 @@ export function initial(world = makeWorld()): GameState {
 }
 
 export function addBuildingAt(
-  world: WorldDefinition,
+  _world: WorldDefinition,
   state: GameState,
   type: BuildingType,
   position: Vec2,
