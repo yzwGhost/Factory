@@ -118,7 +118,7 @@ PowerShell 可使用 `$env:ADMIN_INITIAL_PASSWORD='...'; npm run init:admin`，�
 4. 使用 HTTPS 反向代理提供同源 `/api` 与静态文件；`npm run build && npm start` 已支持同进程托管 `dist/`。
 5. 首次部署前核对 Turso 与 Kodo 的套餐、免费额度与计费，按需在控制台设置预算告警。
 
-> **未在真实云资源上验证**：本环境没有 Turso Token 与 Kodo 凭据，因此 Kodo 适配器按官方 Node SDK 调用实现但未经真实桶联调；Turso 使用 libSQL 本地文件完成全部集成/并发测试，远程 Turso 协议与 qiniu 上传/私有下载需在部署时用真实凭据验收。数据模型、CAS、幂等与清理逻辑已有集成测试覆盖。
+> **真实云联调**：已使用部署环境提供的私密变量完成真实 Turso 连接与 schema 迁移，以及 Qiniu Kodo 私有空间的上传、私有域名下载、删除往返联调（`npm run check:cloud` 可复检，只输出变量名是否存在与检查结果，不打印密钥）。若使用七牛默认测试域名且 HTTPS 不可用，可先用 `http://` 测试域名联调；生产环境应绑定可用的 HTTPS 自定义域名并更新 `KODO_PRIVATE_DOMAIN`。完整 API 的 CAS/幂等/历史清理仍由本地存储适配器集成测试覆盖。
 
 ## API 摘要
 
@@ -164,6 +164,7 @@ npm run typecheck          # TypeScript 严格检查
 npm test                   # Vitest：规则、模拟、布局、快照校验、服务端集成（59 项）
 npm run build              # 前端 Vite 构建 + 服务端 esbuild 打包
 npm run test:e2e           # Playwright 浏览器端首次游玩/冲突/退出流程（4 项）
+npm run check:cloud        # 检查 .env 中的 Turso/Kodo 配置并做真实往返烟测（不打印密钥）
 ```
 
 首次运行 E2E 需要安装浏览器：`npx playwright install chromium`。E2E 会自动构建并在 `127.0.0.1:8791` 启动隔离测试服务（使用 `.data/e2e`，每次重置），测试结束自动关闭；测试账号密码只用于测试夹具，不进入前端构建产物。
@@ -180,7 +181,7 @@ npm run test:e2e           # Playwright 浏览器端首次游玩/冲突/退出�
 - 设计交付写明 UI 色值、字体、Logo 与高保真稿“待正式确认”；当前实现按 `UI-Design-Spec-v1.0.md` 的令牌与布局落地，未额外引入外部字体文件。
 - 产物（铁板、电路板等）没有已批准图标资产，按 UI 规范使用临时符号/颜色标识；矿石与建筑使用交付的正式像素资产。
 - 本地开发回退存储（libSQL 文件 + 本地快照目录）不是生产方案；生产模式强制使用 Turso 与 Kodo。
-- Kodo 真实云联调尚未进行（见上文部署说明）；上传使用 insertOnly 唯一对象键，失败清理与历史保留逻辑已实现并在本地存储适配器上测试。
+- Kodo 上传/私有下载/删除已使用真实私有空间完成烟测；上传使用 insertOnly 唯一对象键，失败清理、CAS 冲突与历史保留逻辑已实现并在本地存储适配器上完成集成测试。
 - V1 不包含实时多人协作、自动合并、离线收益、新地图/重置/导入、移动端复杂编辑；窄视口下详情/选择器/统计以覆盖层呈现。
 - Kodo 服务端读取需要 `KODO_PRIVATE_DOMAIN`；请确保私有空间与绑定域名符合七牛当前控制台配置。
 - 性能目标按设计建议通过工程手段控制（细粒度 store 订阅、`onlyRenderVisibleElements`、动画纯 CSS 且不驱动模拟、tick 与帧率解耦）；未提供 100/300/500 节点基准报告，部署前可按实际机器压测。

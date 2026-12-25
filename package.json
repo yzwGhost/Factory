@@ -13,6 +13,7 @@
     "start": "node dist-server/index.js",
     "init:admin": "tsx server/scripts/init-admin.ts",
     "reset:admin": "tsx server/scripts/reset-admin.ts",
+    "check:cloud": "tsx server/scripts/check-cloud.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
