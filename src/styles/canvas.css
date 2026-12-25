@@ -87,14 +87,6 @@
   box-shadow: 0 0 0 4px rgba(141, 174, 197, 0.18);
 }
 
-.canvas-stage .react-flow__handle.factory-handle--in {
-  left: -5px !important;
-}
-
-.canvas-stage .react-flow__handle.factory-handle--out {
-  right: -5px !important;
-}
-
 .canvas-stage .react-flow__handle.factory-handle--generic {
   border-color: #b3a17f;
   background: #29261f;

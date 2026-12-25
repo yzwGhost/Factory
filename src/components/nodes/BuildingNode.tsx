@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, type CSSProperties } from 'react';
 import {
   Handle,
   Position,
@@ -28,11 +28,56 @@ import {
 import type { BuildingNode as BuildingNodeState, WorldDefinition, GameState } from '../../domain/types';
 import { BuildingSprite } from '../BuildingSprite';
 
-function handleTop(count: number, index: number): number {
-  if (count <= 1) return 42;
-  const spacing = count > 3 ? 14 : 18;
-  const start = 42 - ((count - 1) * spacing) / 2;
-  return start + index * spacing;
+const EDGE_ORDER: readonly Position[] = [
+  Position.Top,
+  Position.Right,
+  Position.Bottom,
+  Position.Left,
+];
+
+interface PlacedPort {
+  port: PortDef;
+  edge: Position;
+  index: number;
+  count: number;
+}
+
+/**
+ * Buildings expose their connection points on all four edges. Inputs and outputs
+ * are interleaved, then assigned round-robin to top/right/bottom/left so the
+ * number of ports on each edge differs by at most one. Within each edge the
+ * ports are evenly spaced at (index + 1) / (count + 1) of the edge length.
+ */
+function layoutPortsAroundEdges(inputs: readonly PortDef[], outputs: readonly PortDef[]): PlacedPort[] {
+  const interleaved: PortDef[] = [];
+  let inputIndex = 0;
+  let outputIndex = 0;
+  while (inputIndex < inputs.length || outputIndex < outputs.length) {
+    if (inputIndex < inputs.length) interleaved.push(inputs[inputIndex++]);
+    if (outputIndex < outputs.length) interleaved.push(outputs[outputIndex++]);
+  }
+  const buckets = new Map<Position, PortDef[]>();
+  for (const edge of EDGE_ORDER) buckets.set(edge, []);
+  interleaved.forEach((port, index) => {
+    const edge = EDGE_ORDER[index % EDGE_ORDER.length];
+    buckets.get(edge)?.push(port);
+  });
+  const placed: PlacedPort[] = [];
+  for (const edge of EDGE_ORDER) {
+    const ports = buckets.get(edge) ?? [];
+    ports.forEach((port, index) => {
+      placed.push({ port, edge, index, count: ports.length });
+    });
+  }
+  return placed;
+}
+
+function handleStyle(placed: PlacedPort): CSSProperties {
+  const fraction = ((placed.index + 1) / (placed.count + 1)) * 100;
+  if (placed.edge === Position.Top || placed.edge === Position.Bottom) {
+    return { left: fraction + '%' };
+  }
+  return { top: fraction + '%' };
 }
 
 function summaryText(world: WorldDefinition, state: GameState, building: BuildingNodeState): string {
@@ -90,6 +135,7 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
   const summary = summaryText(world, gameState, building);
   const inputs = ports.filter((port) => port.direction === 'target');
   const outputs = ports.filter((port) => port.direction === 'source');
+  const placedPorts = layoutPortsAroundEdges(inputs, outputs);
   const spriteWorking = status.isWorking && def.animated;
 
   return (
@@ -108,21 +154,28 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
     >
       <span className="node-pill" data-tone={status.tone} aria-hidden="true" />
 
-      {inputs.map((port, index) => (
-        <Handle
-          key={'in-' + port.id}
-          type="target"
-          position={Position.Left}
-          id={port.id}
-          data-port-id={port.id}
-          data-port-dir="in"
-          className={
-            'factory-handle factory-handle--in' + (port.generic ? ' factory-handle--generic' : '')
-          }
-          style={{ top: handleTop(inputs.length, index) }}
-          title={handleTitle(port)}
-        />
-      ))}
+      {placedPorts.map((placed) => {
+        const { port, edge } = placed;
+        const isTarget = port.direction === 'target';
+        return (
+          <Handle
+            key={port.direction + '-' + port.id}
+            type={isTarget ? 'target' : 'source'}
+            position={edge}
+            id={port.id}
+            data-port-id={port.id}
+            data-port-dir={isTarget ? 'in' : 'out'}
+            data-port-edge={edge}
+            className={
+              'factory-handle ' +
+              (isTarget ? 'factory-handle--in' : 'factory-handle--out') +
+              (port.generic ? ' factory-handle--generic' : '')
+            }
+            style={handleStyle(placed)}
+            title={handleTitle(port)}
+          />
+        );
+      })}
 
       <div className="node-icon-box">
         <BuildingSprite
@@ -135,22 +188,6 @@ export const BuildingNode = memo(function BuildingNode({ id, selected }: NodePro
       <div className="node-name">{def.name}</div>
       <div className="node-summary">{summary}</div>
       <div className={'node-status-text tone-text-' + status.tone}>{status.label}</div>
-
-      {outputs.map((port, index) => (
-        <Handle
-          key={'out-' + port.id}
-          type="source"
-          position={Position.Right}
-          id={port.id}
-          data-port-id={port.id}
-          data-port-dir="out"
-          className={
-            'factory-handle factory-handle--out' + (port.generic ? ' factory-handle--generic' : '')
-          }
-          style={{ top: handleTop(outputs.length, index) }}
-          title={handleTitle(port)}
-        />
-      ))}
     </div>
   );
 });

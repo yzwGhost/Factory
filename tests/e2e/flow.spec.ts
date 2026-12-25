@@ -132,11 +132,25 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await page.locator('.inspector__close').click();
   await expect(page.locator('.inspector')).toHaveCount(0);
 
+  // Building ports are distributed evenly across all four edges: smelter has 4 ports
+  // (one per edge), warehouse has 8 ports (two per edge).
+  const portEdgeCounts = async (buildingId: string): Promise<Record<string, number>> =>
+    page.locator('.building-node[data-building-id="' + buildingId + '"] .factory-handle').evaluateAll(
+      (nodes) =>
+        nodes.reduce<Record<string, number>>((counts, node) => {
+          const edge = node.getAttribute('data-port-edge') ?? 'missing';
+          counts[edge] = (counts[edge] ?? 0) + 1;
+          return counts;
+        }, {}),
+    );
+  expect(await portEdgeCounts('NF-SML-002')).toEqual({ top: 1, right: 1, bottom: 1, left: 1 });
+
   await place('仓库', baseX + 320, lineY);
   await expect(page.locator('.building-node[data-building-id="NF-STO-003"]')).toBeVisible();
   await expect(page.locator('.inspector')).toHaveCount(0);
   await expect(page.locator('.item-picker')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('选择存储物料');
+  expect(await portEdgeCounts('NF-STO-003')).toEqual({ top: 2, right: 2, bottom: 2, left: 2 });
 
   // Leave build mode, then connect 矿区 -> 采矿机 -> 冶炼炉 -> 仓库.
   await page.keyboard.press('Escape');
