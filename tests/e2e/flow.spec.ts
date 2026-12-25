@@ -84,6 +84,18 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   if (!chosenZoneId) throw new Error('No visible common resource zone found');
   const chosenRecipe = commonRecipes[chosenZoneId.split(':')[0]];
   const chosenZoneLabel = chosenRecipe.oreName + '区 ' + (chosenZoneId.endsWith(':0') ? 'A' : 'B');
+  // Every resource zone has four ore-output connection points, one on each side.
+  const resourcePorts = await page
+    .locator('.resource-node[data-node-id="' + chosenZoneId + '"] .factory-handle')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        dir: node.getAttribute('data-port-dir') ?? '',
+        edge: node.getAttribute('data-port-edge') ?? '',
+      })),
+    );
+  expect(resourcePorts).toHaveLength(4);
+  expect(resourcePorts.every((port) => port.dir === 'out')).toBe(true);
+  expect(resourcePorts.map((port) => port.edge).sort()).toEqual(['bottom', 'left', 'right', 'top']);
 
   // No new-game, seed or map reset controls exist in the game UI.
   await expect(page.locator('body')).not.toContainText('新游戏');
@@ -177,7 +189,9 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   // Leave build mode, then connect 矿区 -> 采矿机 -> 冶炼炉 -> 仓库.
   await page.keyboard.press('Escape');
   await expect(page.locator('.build-hint')).toHaveCount(0);
-  const resourceOut = page.locator('.resource-node[data-node-id="' + chosenZoneId + '"] .factory-handle--out').first();
+  const resourceOut = page.locator(
+    '.resource-node[data-node-id="' + chosenZoneId + '"] .factory-handle--out[data-port-edge="right"]',
+  );
   const drillIn = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--in').first();
   const drillOut = page.locator('.building-node[data-building-id="NF-MIN-001"] .factory-handle--out').first();
   const smelterIn = page.locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--in').first();
@@ -312,11 +326,19 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.context-menu__item[data-action="reverse"]')).toBeVisible();
   await expect(page.locator('.context-menu__item[data-action="delete"]')).toHaveCount(0);
   await expect(page.locator('.context-menu')).toContainText('固定矿区不可删除');
-  // Resource zone output can also be mirrored to the left edge without opening the drawer.
+  // Resource zones expose four output points on all sides, so reversing keeps all four sides.
   await page.locator('.context-menu__item[data-action="reverse"]').click();
   await expect(page.locator('.inspector')).toHaveCount(0);
   await expect(resourceNode).toHaveAttribute('data-reversed', 'true');
-  await expect(resourceNode.locator('.factory-handle--out')).toHaveAttribute('data-port-edge', 'left');
+  const reversedResourcePorts = await resourceNode.locator('.factory-handle').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      dir: node.getAttribute('data-port-dir') ?? '',
+      edge: node.getAttribute('data-port-edge') ?? '',
+    })),
+  );
+  expect(reversedResourcePorts).toHaveLength(4);
+  expect(reversedResourcePorts.every((port) => port.dir === 'out')).toBe(true);
+  expect(reversedResourcePorts.map((port) => port.edge).sort()).toEqual(['bottom', 'left', 'right', 'top']);
   await expect(page.locator('.react-flow__edge')).toHaveCount(2);
   await resourceNode.click({ button: 'right' });
   await page.locator('.context-menu__item[data-action="inspect"]').click();
@@ -326,7 +348,15 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await resourceNode.click({ button: 'right' });
   await page.locator('.context-menu__item[data-action="reverse"]').click();
   await expect(resourceNode).toHaveAttribute('data-reversed', 'false');
-  await expect(resourceNode.locator('.factory-handle--out')).toHaveAttribute('data-port-edge', 'right');
+  const restoredResourcePorts = await resourceNode.locator('.factory-handle').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      dir: node.getAttribute('data-port-dir') ?? '',
+      edge: node.getAttribute('data-port-edge') ?? '',
+    })),
+  );
+  expect(restoredResourcePorts).toHaveLength(4);
+  expect(restoredResourcePorts.every((port) => port.dir === 'out')).toBe(true);
+  expect(restoredResourcePorts.map((port) => port.edge).sort()).toEqual(['bottom', 'left', 'right', 'top']);
 
   await page.screenshot({ path: 'test-results/e2e-final.png', fullPage: false });
   expect(errors).toEqual([]);

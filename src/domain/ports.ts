@@ -27,6 +27,14 @@ export function resourceZoneDisplayName(zone: Pick<ResourceZoneNode, 'itemId' | 
 
 export const DRILL_INPUT_PORT = 'in';
 export const DEFAULT_OUTPUT_PORT = 'out';
+
+/** Resource zones expose one ore output point on every side of the node. */
+export const RESOURCE_OUTPUT_PORT_DEFS = [
+  { id: 'out:top', side: 'top' },
+  { id: DEFAULT_OUTPUT_PORT, side: 'right' },
+  { id: 'out:bottom', side: 'bottom' },
+  { id: 'out:left', side: 'left' },
+] as const;
 export const INPUT_PORT_PREFIX = 'in:';
 export const OUTPUT_PORT_PREFIX = 'out:';
 
@@ -130,14 +138,18 @@ export function getNodePortsFromConnections(
 ): PortDef[] {
   const zone = getResourceZone(world, nodeId);
   if (zone) {
-    return [
-      {
-        id: DEFAULT_OUTPUT_PORT,
-        direction: 'source',
-        itemId: zone.itemId,
-        label: itemName(zone.itemId),
-      },
-    ];
+    const sideLabel: Record<string, string> = {
+      top: '上',
+      right: '右',
+      bottom: '下',
+      left: '左',
+    };
+    return RESOURCE_OUTPUT_PORT_DEFS.map((port) => ({
+      id: port.id,
+      direction: 'source' as const,
+      itemId: zone.itemId,
+      label: itemName(zone.itemId) + ' 输出（' + sideLabel[port.side] + '）',
+    }));
   }
 
   const building = state.buildingNodes[nodeId];

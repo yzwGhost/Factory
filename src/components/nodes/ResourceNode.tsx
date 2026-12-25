@@ -1,17 +1,19 @@
-import { memo, useEffect } from 'react';
-import {
-  Handle,
-  Position,
-  useUpdateNodeInternals,
-  type NodeProps,
-} from '@xyflow/react';
+import { memo } from 'react';
+import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { useGameStore } from '../../editor/gameStore';
 import type { FactoryNode } from '../../editor/flowProjection';
 import { getOreIconUrl } from '../../assets/assetMap';
-import { resourceZoneDisplayName } from '../../domain/ports';
+import { RESOURCE_OUTPUT_PORT_DEFS, resourceZoneDisplayName } from '../../domain/ports';
 import { itemName } from '../../domain/registry';
 import { deriveResourceZoneStatus } from '../../simulation/status';
 import { AssetImage } from '../AssetImage';
+
+const SIDE_POSITION: Record<string, Position> = {
+  top: Position.Top,
+  right: Position.Right,
+  bottom: Position.Bottom,
+  left: Position.Left,
+};
 
 export const ResourceNode = memo(function ResourceNode({ id, selected }: NodeProps<FactoryNode>) {
   const world = useGameStore((state) => state.world);
@@ -19,20 +21,12 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
   const isReversed = useGameStore((state) =>
     state.gameState ? state.gameState.reversedNodeIds.includes(id) : false,
   );
-  const updateNodeInternals = useUpdateNodeInternals();
-
-  useEffect(() => {
-    updateNodeInternals(id);
-  }, [id, isReversed, updateNodeInternals]);
-
   const zone = world?.resourceZoneNodes.find((entry) => entry.id === id);
   if (!world || !gameState || !zone) return null;
 
   const status = deriveResourceZoneStatus(world, gameState, id);
   const displayName = resourceZoneDisplayName(zone);
   const iconUrl = getOreIconUrl(zone.itemId);
-  const handlePosition = isReversed ? Position.Left : Position.Right;
-  const handleEdge = isReversed ? 'left' : 'right';
 
   return (
     <div
@@ -60,17 +54,27 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
       <div className="node-name">{displayName}</div>
       <div className="node-summary node-summary--mono">上限 {zone.maxRatePerMinute}/min</div>
       <div className={'node-status-text tone-text-' + status.tone}>{status.label}</div>
-      <Handle
-        type="source"
-        position={handlePosition}
-        id="out"
-        data-port-id="out"
-        data-port-dir="out"
-        data-port-edge={handleEdge}
-        className="factory-handle factory-handle--out"
-        style={{ top: '50%' }}
-        title={itemName(zone.itemId) + ' 输出（可连接多台采矿机）'}
-      />
+      {RESOURCE_OUTPUT_PORT_DEFS.map((port) => {
+        const position = SIDE_POSITION[port.side];
+        const style =
+          port.side === 'top' || port.side === 'bottom'
+            ? { left: '50%' }
+            : { top: '50%' };
+        return (
+          <Handle
+            key={port.id}
+            type="source"
+            position={position}
+            id={port.id}
+            data-port-id={port.id}
+            data-port-dir="out"
+            data-port-edge={port.side}
+            className="factory-handle factory-handle--out"
+            style={style}
+            title={itemName(zone.itemId) + ' 输出（四向连接点）'}
+          />
+        );
+      })}
     </div>
   );
 });

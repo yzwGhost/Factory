@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addConnection, applyRecipeChange } from '../src/domain/commands';
 import { hasDirectedCycle, validateConnection, validateConnectionGraph } from '../src/domain/graph';
+import { getNodePorts } from '../src/domain/ports';
 import {
   addBuildingAt,
   addRecipeBuilding,
@@ -202,5 +203,29 @@ describe('connection rules', () => {
     });
     expect(mixed.ok).toBe(true);
     if (mixed.ok) expect(mixed.connection.itemId).toBe('*');
+  });
+
+  it('exposes four output ports on each resource zone and accepts binding from every side', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const zone = zoneId('iron_ore');
+    const ports = getNodePorts(world, state, zone);
+    expect(ports.map((port) => port.id).sort()).toEqual(['out', 'out:bottom', 'out:left', 'out:top']);
+    expect(ports.every((port) => port.direction === 'source' && port.itemId === 'iron_ore')).toBe(true);
+
+    for (const port of ports) {
+      const added = addBuildingAt(world, state, 'mining_drill', { x: state.nextId * 120, y: 0 });
+      state = added.state;
+      const result = addConnection(world, state, {
+        sourceNodeId: zone,
+        sourcePortId: port.id,
+        targetNodeId: added.id,
+        targetPortId: 'in',
+      });
+      expect(result.ok, 'resource port ' + port.id).toBe(true);
+      if (result.ok) state = result.state;
+    }
+    expect(state.connections).toHaveLength(4);
+    expect(validateConnectionGraph(world, state)).toEqual([]);
   });
 });
