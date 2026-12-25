@@ -3,42 +3,12 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getSmoothStepPath,
-  Position,
   type EdgeProps,
 } from '@xyflow/react';
 import { useGameStore } from '../../editor/gameStore';
 import type { FactoryEdge as FactoryEdgeType } from '../../editor/flowProjection';
 import { itemName } from '../../domain/registry';
 import { rollingRate } from '../../simulation/status';
-
-function pipeArrowPath(
-  targetX: number,
-  targetY: number,
-  targetPosition: Position,
-): string {
-  // Small fixed-size arrow just before the target port; independent of pipe stroke width.
-  let dx = 0;
-  let dy = 0;
-  if (targetPosition === Position.Left) dx = 1;
-  else if (targetPosition === Position.Right) dx = -1;
-  else if (targetPosition === Position.Top) dy = 1;
-  else dy = -1;
-  const gap = 9;
-  const length = 7.5;
-  const half = 3.8;
-  const tipX = targetX - dx * gap;
-  const tipY = targetY - dy * gap;
-  const baseX = tipX - dx * length;
-  const baseY = tipY - dy * length;
-  const perpX = -dy * half;
-  const perpY = dx * half;
-  return (
-    'M ' + tipX + ' ' + tipY +
-    ' L ' + (baseX + perpX) + ' ' + (baseY + perpY) +
-    ' L ' + (baseX - perpX) + ' ' + (baseY - perpY) +
-    ' Z'
-  );
-}
 
 export const FactoryEdge = memo(function FactoryEdge({
   id,
@@ -133,8 +103,6 @@ export const FactoryEdge = memo(function FactoryEdge({
     stroke: 'transparent',
     strokeWidth: 2,
   };
-  const arrowColor = highlighted ? '#a8c9dd' : '#6d8798';
-  const arrowPath = pipeArrowPath(targetX, targetY, targetPosition);
 
   const showLabel = hovered || isEdgeSelected;
   const label =
@@ -180,13 +148,6 @@ export const FactoryEdge = memo(function FactoryEdge({
             className="pipe-idle-layer"
           />
         )}
-        <path
-          d={arrowPath}
-          fill={arrowColor}
-          opacity={dimmed ? 0.4 : 0.95}
-          className="pipe-direction-arrow"
-          pointerEvents="none"
-        />
         <BaseEdge
           id={id + '-interaction'}
           path={edgePath}

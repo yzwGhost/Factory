@@ -156,11 +156,7 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await dragHandle(page, smelterOut, storageIn);
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
   await expect(page.locator('.status-bar')).toContainText('连接 3');
-  // Direction arrow is a small fixed-size path, not the oversized stroke-scaled marker.
-  const arrowBox = await page.locator('.pipe-direction-arrow').first().boundingBox();
-  expect(arrowBox).not.toBeNull();
-  expect(arrowBox?.width ?? 999).toBeLessThan(20);
-  expect(arrowBox?.height ?? 999).toBeLessThan(20);
+  await expect(page.locator('.pipe-direction-arrow')).toHaveCount(0);
 
   // Switch to 2x and verify production, stats, animation and storage static asset.
   await page.locator('.segmented--speed button').filter({ hasText: '2×' }).click();
