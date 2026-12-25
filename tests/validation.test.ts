@@ -258,4 +258,38 @@ describe('snapshot validation', () => {
     badStatsValue.rollingStats.itemProduction.iron_ore = [-1];
     expect(validateGameStateSnapshot(cloneRaw(badStatsValue), world).ok).toBe(false);
   });
+
+  it('accepts and persists node direction mirrors while staying compatible with older snapshots', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const drill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = drill.state;
+    const zone = zoneId('iron_ore');
+    const reversedRaw = cloneRaw(state);
+    reversedRaw.reversedNodeIds = [drill.id, zone];
+
+    const reversedResult = validateGameStateSnapshot(reversedRaw, world);
+    expect(reversedResult.ok).toBe(true);
+    if (reversedResult.ok) {
+      expect(reversedResult.state.reversedNodeIds).toEqual([drill.id, zone]);
+    }
+
+    const legacyRaw = cloneRaw(state);
+    delete (legacyRaw as unknown as Record<string, unknown>).reversedNodeIds;
+    const legacyResult = validateGameStateSnapshot(legacyRaw, world);
+    expect(legacyResult.ok).toBe(true);
+    if (legacyResult.ok) expect(legacyResult.state.reversedNodeIds).toEqual([]);
+
+    const duplicateRaw = cloneRaw(state);
+    duplicateRaw.reversedNodeIds = [zone, zone];
+    expect(validateGameStateSnapshot(duplicateRaw, world).ok).toBe(false);
+
+    const unknownRaw = cloneRaw(state);
+    unknownRaw.reversedNodeIds = ['NF-MIN-999'];
+    expect(validateGameStateSnapshot(unknownRaw, world).ok).toBe(false);
+
+    const nonArrayRaw = cloneRaw(state);
+    (nonArrayRaw as unknown as Record<string, unknown>).reversedNodeIds = 'NF-MIN-001';
+    expect(validateGameStateSnapshot(nonArrayRaw, world).ok).toBe(false);
+  });
 });

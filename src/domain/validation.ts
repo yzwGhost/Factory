@@ -393,6 +393,23 @@ export function validateGameStateSnapshot(raw: unknown, world: WorldDefinition):
     }
     const rollingStats: RollingStats = { itemProduction, buildingOutput, edgeTransfers };
 
+    const reversedNodeIds: string[] = [];
+    if (raw.reversedNodeIds !== undefined) {
+      assert(Array.isArray(raw.reversedNodeIds), 'reversedNodeIds 必须是数组');
+      const seenReversed = new Set<string>();
+      for (const value of raw.reversedNodeIds) {
+        assert(typeof value === 'string' && value.length > 0 && value.length <= 100, 'reversedNodeIds 包含无效节点 ID');
+        assert(!seenReversed.has(value), 'reversedNodeIds 包含重复节点：' + value);
+        assert(
+          Object.prototype.hasOwnProperty.call(buildingNodes, value) ||
+            world.resourceZoneNodes.some((zone) => zone.id === value),
+          'reversedNodeIds 引用了不存在的节点：' + value,
+        );
+        seenReversed.add(value);
+        reversedNodeIds.push(value);
+      }
+    }
+
     const state: GameState = {
       schemaVersion: SCHEMA_VERSION,
       worldId: world.worldId,
@@ -402,6 +419,7 @@ export function validateGameStateSnapshot(raw: unknown, world: WorldDefinition):
       nextId,
       buildingNodes,
       connections,
+      reversedNodeIds,
       fairnessCursor,
       rollingStats,
     };

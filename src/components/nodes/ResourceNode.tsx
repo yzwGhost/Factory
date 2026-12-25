@@ -1,5 +1,10 @@
-import { memo } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { memo, useEffect } from 'react';
+import {
+  Handle,
+  Position,
+  useUpdateNodeInternals,
+  type NodeProps,
+} from '@xyflow/react';
 import { useGameStore } from '../../editor/gameStore';
 import type { FactoryNode } from '../../editor/flowProjection';
 import { getOreIconUrl } from '../../assets/assetMap';
@@ -11,12 +16,23 @@ import { AssetImage } from '../AssetImage';
 export const ResourceNode = memo(function ResourceNode({ id, selected }: NodeProps<FactoryNode>) {
   const world = useGameStore((state) => state.world);
   const gameState = useGameStore((state) => state.gameState);
+  const isReversed = useGameStore((state) =>
+    state.gameState ? state.gameState.reversedNodeIds.includes(id) : false,
+  );
+  const updateNodeInternals = useUpdateNodeInternals();
+
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, isReversed, updateNodeInternals]);
+
   const zone = world?.resourceZoneNodes.find((entry) => entry.id === id);
   if (!world || !gameState || !zone) return null;
 
   const status = deriveResourceZoneStatus(world, gameState, id);
   const displayName = resourceZoneDisplayName(zone);
   const iconUrl = getOreIconUrl(zone.itemId);
+  const handlePosition = isReversed ? Position.Left : Position.Right;
+  const handleEdge = isReversed ? 'left' : 'right';
 
   return (
     <div
@@ -27,6 +43,7 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
       }
       data-node-id={id}
       data-node-kind="resource"
+      data-reversed={isReversed ? 'true' : 'false'}
       title={displayName + ' · 供应上限 ' + zone.maxRatePerMinute + '/min · ' + status.label}
     >
       <span className="node-pill" data-tone={status.tone} aria-hidden="true" />
@@ -45,10 +62,13 @@ export const ResourceNode = memo(function ResourceNode({ id, selected }: NodePro
       <div className={'node-status-text tone-text-' + status.tone}>{status.label}</div>
       <Handle
         type="source"
-        position={Position.Right}
+        position={handlePosition}
         id="out"
+        data-port-id="out"
+        data-port-dir="out"
+        data-port-edge={handleEdge}
         className="factory-handle factory-handle--out"
-        style={{ top: 42 }}
+        style={{ top: '50%' }}
         title={itemName(zone.itemId) + ' 输出（可连接多台采矿机）'}
       />
     </div>

@@ -149,6 +149,8 @@ export interface GameState {
   nextId: number;
   buildingNodes: Record<string, BuildingNode>;
   connections: Connection[];
+  /** Layout-only left/right mirror per node id; absent in older snapshots means empty. */
+  reversedNodeIds: string[];
   fairnessCursor: number;
   rollingStats: RollingStats;
 }

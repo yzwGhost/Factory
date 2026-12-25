@@ -11,6 +11,7 @@ import {
   addBuilding,
   addConnection,
   applyMiningBinding,
+  applyNodeDirectionToggle,
   applyRecipeChange,
   deleteBuildingsAndConnections,
   getDeleteConflict,
@@ -165,6 +166,7 @@ export interface GameStore {
   closePicker: () => void;
   openContextMenu: (nodeId: string, x: number, y: number) => void;
   closeContextMenu: () => void;
+  toggleNodeDirection: (nodeId: string) => void;
   openInspector: (nodeId: string) => void;
   closeInspector: () => void;
   toggleStats: () => void;
@@ -638,6 +640,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   closeContextMenu: () => {
     set({ contextMenu: null });
+  },
+
+  toggleNodeDirection: (nodeId) => {
+    const { world, gameState } = get();
+    if (!world || !gameState) return;
+    if (!isResourceZoneId(world, nodeId) && !isBuildingNode(gameState, nodeId)) return;
+    const wasReversed = gameState.reversedNodeIds.includes(nodeId);
+    const nextState = applyNodeDirectionToggle(gameState, nodeId);
+    set((state) => ({
+      gameState: nextState,
+      contextMenu: null,
+      picker: null,
+      accountMenuOpen: false,
+      ...dirtyPatch(state),
+    }));
+    get().pushToast(wasReversed ? '已恢复默认方向' : '已反转方向', 'info');
   },
 
   openInspector: (nodeId) => {

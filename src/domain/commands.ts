@@ -557,7 +557,17 @@ export function deleteBuildingsAndConnections(
     delete next.buildingNodes[buildingId];
     delete next.rollingStats.buildingOutput[buildingId];
   }
+  next.reversedNodeIds = next.reversedNodeIds.filter((id) => !removedBuildings.has(id));
   clearOrphanedDrillBuffers(world, next);
+  return next;
+}
+
+/** Toggles the layout-only left/right mirror of a node; production logic is untouched. */
+export function applyNodeDirectionToggle(state: GameState, nodeId: string): GameState {
+  const next = cloneGameState(state);
+  next.reversedNodeIds = next.reversedNodeIds.includes(nodeId)
+    ? next.reversedNodeIds.filter((id) => id !== nodeId)
+    : [...next.reversedNodeIds, nodeId];
   return next;
 }
 

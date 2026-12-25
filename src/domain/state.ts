@@ -52,6 +52,7 @@ export function createInitialGameState(world: WorldDefinition): GameState {
     nextId: 1,
     buildingNodes: {},
     connections: [],
+    reversedNodeIds: [],
     fairnessCursor: 0,
     rollingStats: createEmptyRollingStats(),
   };
@@ -124,12 +125,17 @@ export function cloneGameState(state: GameState): GameState {
     ...state,
     buildingNodes,
     connections: state.connections.map((connection) => ({ ...connection })),
+    reversedNodeIds: [...state.reversedNodeIds],
     rollingStats: {
       itemProduction,
       buildingOutput,
       edgeTransfers,
     },
   };
+}
+
+export function isNodeReversed(state: Pick<GameState, 'reversedNodeIds'>, nodeId: string): boolean {
+  return state.reversedNodeIds.includes(nodeId);
 }
 
 export function getRecipeForBuilding(building: BuildingNode): RecipeDef | undefined {

@@ -9,6 +9,7 @@ export function NodeContextMenu() {
   const gameState = useGameStore((state) => state.gameState);
   const closeContextMenu = useGameStore((state) => state.closeContextMenu);
   const openInspector = useGameStore((state) => state.openInspector);
+  const toggleNodeDirection = useGameStore((state) => state.toggleNodeDirection);
   const requestDeleteNode = useGameStore((state) => state.requestDeleteNode);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -41,7 +42,7 @@ export function NodeContextMenu() {
     : building
       ? getBuildingDef(building.definitionId).name + ' ' + building.id
       : menu.nodeId;
-  const menuHeight = isZone ? 76 : 112;
+  const menuHeight = isZone ? 132 : 152;
   const left = Math.max(8, Math.min(menu.x, window.innerWidth - 190));
   const top = Math.max(8, Math.min(menu.y, window.innerHeight - menuHeight));
 
@@ -68,6 +69,19 @@ export function NodeContextMenu() {
           ≡
         </span>
         属性
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="context-menu__item"
+        data-action="reverse"
+        title="仅交换该节点左右端口位置，不改变物流方向"
+        onClick={() => toggleNodeDirection(menu.nodeId)}
+      >
+        <span className="context-menu__icon" aria-hidden="true">
+          ⇄
+        </span>
+        反转方向
       </button>
       {building ? (
         <button

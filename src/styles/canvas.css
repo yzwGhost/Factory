@@ -79,22 +79,30 @@
   z-index: 6;
 }
 
-.canvas-stage .react-flow__handle.factory-handle:hover,
-.canvas-stage .react-flow__handle.factory-handle.connectingfrom,
-.canvas-stage .react-flow__handle.factory-handle.connectionindicator:hover {
-  background: var(--accent-strong);
+.canvas-stage .react-flow__handle.factory-handle--in {
+  border-color: #7fa9c9;
+  background: #1a2a35;
+}
+
+.canvas-stage .react-flow__handle.factory-handle--out {
+  border-color: #d4ac6a;
+  background: #2b2418;
+}
+
+.canvas-stage .react-flow__handle.factory-handle--in:hover,
+.canvas-stage .react-flow__handle.factory-handle--in.connectingfrom,
+.canvas-stage .react-flow__handle.factory-handle--in.connectionindicator:hover {
+  background: #3b6c8b;
   border-color: #d7e9f4;
-  box-shadow: 0 0 0 4px rgba(141, 174, 197, 0.18);
+  box-shadow: 0 0 0 4px rgba(141, 174, 197, 0.2);
 }
 
-.canvas-stage .react-flow__handle.factory-handle--generic {
-  border-color: #b3a17f;
-  background: #29261f;
-}
-
-.canvas-stage .react-flow__handle.factory-handle--generic:hover {
-  border-color: #e3cfa4;
-  background: #5a4c32;
+.canvas-stage .react-flow__handle.factory-handle--out:hover,
+.canvas-stage .react-flow__handle.factory-handle--out.connectingfrom,
+.canvas-stage .react-flow__handle.factory-handle--out.connectionindicator:hover {
+  background: #8a6a35;
+  border-color: #f7e4be;
+  box-shadow: 0 0 0 4px rgba(212, 172, 106, 0.2);
 }
 
 .canvas-stage .react-flow__connection-path {
@@ -200,7 +208,7 @@
 }
 
 .factory-node.is-selected .factory-handle {
-  border-color: #b9d6e9;
+  box-shadow: 0 0 0 3px rgba(185, 214, 233, 0.28);
 }
 
 .factory-node.is-working .node-icon-box {

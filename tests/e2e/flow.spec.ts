@@ -118,7 +118,7 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   const smelterNode = page.locator('.building-node[data-building-id="NF-SML-002"]');
   await smelterNode.click({ button: 'right' });
   await expect(page.locator('.context-menu')).toBeVisible();
-  await expect(page.locator('.context-menu__item')).toHaveCount(2);
+  await expect(page.locator('.context-menu__item')).toHaveCount(3);
   await page.locator('.context-menu__item[data-action="inspect"]').click();
   await expect(page.locator('.context-menu')).toHaveCount(0);
   await expect(page.locator('.inspector__title h2')).toHaveText('冶炼炉');
@@ -132,25 +132,47 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await page.locator('.inspector__close').click();
   await expect(page.locator('.inspector')).toHaveCount(0);
 
-  // Building ports are distributed evenly across all four edges: smelter has 4 ports
-  // (one per edge), warehouse has 8 ports (two per edge).
-  const portEdgeCounts = async (buildingId: string): Promise<Record<string, number>> =>
+  // Default orientation: all inputs on the left edge, all outputs on the right edge,
+  // evenly spaced along each edge; input/output handles have distinct colors.
+  const portPlacements = async (
+    buildingId: string,
+  ): Promise<Array<{ dir: string; edge: string }>> =>
     page.locator('.building-node[data-building-id="' + buildingId + '"] .factory-handle').evaluateAll(
       (nodes) =>
-        nodes.reduce<Record<string, number>>((counts, node) => {
-          const edge = node.getAttribute('data-port-edge') ?? 'missing';
-          counts[edge] = (counts[edge] ?? 0) + 1;
-          return counts;
-        }, {}),
+        nodes.map((node) => ({
+          dir: node.getAttribute('data-port-dir') ?? '',
+          edge: node.getAttribute('data-port-edge') ?? '',
+        })),
     );
-  expect(await portEdgeCounts('NF-SML-002')).toEqual({ top: 1, right: 1, bottom: 1, left: 1 });
+  const defaultSmelterPorts = await portPlacements('NF-SML-002');
+  expect(defaultSmelterPorts).toHaveLength(4);
+  expect(defaultSmelterPorts.filter((port) => port.dir === 'in')).toHaveLength(2);
+  expect(defaultSmelterPorts.filter((port) => port.dir === 'out')).toHaveLength(2);
+  for (const port of defaultSmelterPorts) {
+    expect(port.edge).toBe(port.dir === 'in' ? 'left' : 'right');
+  }
+  const inputHandleColor = await page
+    .locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--in')
+    .first()
+    .evaluate((node) => getComputedStyle(node).borderColor);
+  const outputHandleColor = await page
+    .locator('.building-node[data-building-id="NF-SML-002"] .factory-handle--out')
+    .first()
+    .evaluate((node) => getComputedStyle(node).borderColor);
+  expect(inputHandleColor).not.toBe(outputHandleColor);
 
   await place('仓库', baseX + 320, lineY);
   await expect(page.locator('.building-node[data-building-id="NF-STO-003"]')).toBeVisible();
   await expect(page.locator('.inspector')).toHaveCount(0);
   await expect(page.locator('.item-picker')).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('选择存储物料');
-  expect(await portEdgeCounts('NF-STO-003')).toEqual({ top: 2, right: 2, bottom: 2, left: 2 });
+  const defaultStoragePorts = await portPlacements('NF-STO-003');
+  expect(defaultStoragePorts).toHaveLength(8);
+  expect(defaultStoragePorts.filter((port) => port.dir === 'in')).toHaveLength(4);
+  expect(defaultStoragePorts.filter((port) => port.dir === 'out')).toHaveLength(4);
+  for (const port of defaultStoragePorts) {
+    expect(port.edge).toBe(port.dir === 'in' ? 'left' : 'right');
+  }
 
   // Leave build mode, then connect 矿区 -> 采矿机 -> 冶炼炉 -> 仓库.
   await page.keyboard.press('Escape');
@@ -192,6 +214,22 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.toast')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/e2e-production-line.png', fullPage: false });
 
+  // Right-click -> 反转方向 mirrors only this node's ports; existing pipes reroute
+  // and keep running without reconnecting or opening the drawer.
+  await smelterNode.click({ button: 'right' });
+  await page.locator('.context-menu__item[data-action="reverse"]').click();
+  await expect(page.locator('.context-menu')).toHaveCount(0);
+  await expect(page.locator('.inspector')).toHaveCount(0);
+  await expect(smelterNode).toHaveAttribute('data-reversed', 'true');
+  const reversedSmelterPorts = await portPlacements('NF-SML-002');
+  expect(reversedSmelterPorts).toHaveLength(4);
+  for (const port of reversedSmelterPorts) {
+    expect(port.edge).toBe(port.dir === 'in' ? 'right' : 'left');
+  }
+  await expect(page.locator('.react-flow__edge')).toHaveCount(3);
+  await expect(page.locator('.building-node[data-building-id="NF-SML-002"].is-working')).toBeAttached({ timeout: 6_000 });
+  await expect(page.locator('.factory-edge[data-flowing="true"]').first()).toBeAttached({ timeout: 8_000 });
+
   // Pause, save manually, and verify cloud sync status.
   await page.locator('.top-bar .segmented').first().locator('button').filter({ hasText: '暂停' }).click();
   await expect(page.locator('.status-bar')).toContainText('模拟已暂停');
@@ -210,6 +248,12 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.react-flow__edge')).toHaveCount(3);
   await expect(page.locator('.status-bar')).toContainText('模拟已暂停');
   await expect(page.locator('.cloud-status')).toContainText('云端已同步');
+  // Node mirror orientation survives the cloud save/reload roundtrip.
+  await expect(page.locator('.building-node[data-building-id="NF-SML-002"]')).toHaveAttribute('data-reversed', 'true');
+  const reloadedSmelterPorts = await portPlacements('NF-SML-002');
+  for (const port of reloadedSmelterPorts) {
+    expect(port.edge).toBe(port.dir === 'in' ? 'right' : 'left');
+  }
 
   // Left click only selects; it never opens the property drawer.
   const storageNode = page.locator('.building-node[data-building-id="NF-STO-003"]');
@@ -265,12 +309,24 @@ test('first play: auth, permanent world, build, connect, produce, save, reload a
   await expect(page.locator('.building-node')).toHaveCount(2);
   await resourceNode.click({ button: 'right' });
   await expect(page.locator('.context-menu__item[data-action="inspect"]')).toBeVisible();
+  await expect(page.locator('.context-menu__item[data-action="reverse"]')).toBeVisible();
   await expect(page.locator('.context-menu__item[data-action="delete"]')).toHaveCount(0);
   await expect(page.locator('.context-menu')).toContainText('固定矿区不可删除');
+  // Resource zone output can also be mirrored to the left edge without opening the drawer.
+  await page.locator('.context-menu__item[data-action="reverse"]').click();
+  await expect(page.locator('.inspector')).toHaveCount(0);
+  await expect(resourceNode).toHaveAttribute('data-reversed', 'true');
+  await expect(resourceNode.locator('.factory-handle--out')).toHaveAttribute('data-port-edge', 'left');
+  await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+  await resourceNode.click({ button: 'right' });
   await page.locator('.context-menu__item[data-action="inspect"]').click();
   await expect(page.locator('.inspector__title h2')).toContainText(chosenZoneLabel);
   await page.locator('.inspector__close').click();
   await expect(page.locator('.inspector')).toHaveCount(0);
+  await resourceNode.click({ button: 'right' });
+  await page.locator('.context-menu__item[data-action="reverse"]').click();
+  await expect(resourceNode).toHaveAttribute('data-reversed', 'false');
+  await expect(resourceNode.locator('.factory-handle--out')).toHaveAttribute('data-port-edge', 'right');
 
   await page.screenshot({ path: 'test-results/e2e-final.png', fullPage: false });
   expect(errors).toEqual([]);

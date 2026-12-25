@@ -3,6 +3,7 @@ import {
   addBuilding,
   addConnection,
   applyMiningBinding,
+  applyNodeDirectionToggle,
   applyRecipeChange,
   deleteBuildingsAndConnections,
   getDeleteConflict,
@@ -224,5 +225,31 @@ describe('editing commands', () => {
     expect(result.ok).toBe(false);
     expect(state.connections).toEqual([]);
     expect(state.nextId).toBe(1);
+  });
+
+  it('toggles the layout-only node mirror and cleans reversed ids when a building is deleted', () => {
+    const world = makeWorld();
+    let state = initial(world);
+    const drill = addBuildingAt(world, state, 'mining_drill', { x: 0, y: 0 });
+    state = drill.state;
+    state = connect(world, state, zoneId('iron_ore'), 'out', drill.id, 'in').state;
+    expect(state.reversedNodeIds).toEqual([]);
+
+    const reversedDrill = applyNodeDirectionToggle(state, drill.id);
+    expect(reversedDrill.reversedNodeIds).toEqual([drill.id]);
+    expect(reversedDrill.connections).toEqual(state.connections);
+    expect(reversedDrill.buildingNodes).toEqual(state.buildingNodes);
+    expect(state.reversedNodeIds).toEqual([]);
+
+    const reversedBoth = applyNodeDirectionToggle(reversedDrill, zoneId('iron_ore'));
+    expect(reversedBoth.reversedNodeIds).toEqual([drill.id, zoneId('iron_ore')]);
+    const restoredDrill = applyNodeDirectionToggle(reversedBoth, drill.id);
+    expect(restoredDrill.reversedNodeIds).toEqual([zoneId('iron_ore')]);
+    const restoredZone = applyNodeDirectionToggle(restoredDrill, zoneId('iron_ore'));
+    expect(restoredZone.reversedNodeIds).toEqual([]);
+
+    const deleted = deleteBuildingsAndConnections(world, reversedBoth, [drill.id], []);
+    expect(deleted.reversedNodeIds).toEqual([zoneId('iron_ore')]);
+    expect(deleted.connections).toHaveLength(0);
   });
 });
